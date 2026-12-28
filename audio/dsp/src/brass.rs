@@ -324,8 +324,10 @@ const GAP: f32 = 0.03;
 const BODY: f32 = 0.52;
 /// How much of what an open bell lets out comes through the walls of a
 /// straight or a cup mute, and of a harmon. (With none, a pitch the hollow body
-/// swallows would lose all its odd harmonics, and be heard an octave up.)
-const WALLS: (f32, f32) = (0.15, 0.03);
+/// swallows would lose all its odd harmonics, and be heard an octave up; and a
+/// harmon's is what makes it thin: it takes the bottom of what the stem lets out,
+/// coming half a turn from it.)
+const WALLS: (f32, f32) = (0.15, 0.12);
 /// What a hand or a plunger's rubber, or a mute on its way in, takes of a wave a
 /// slice of it all but shut; and how far in the hand touches, and the rubber. (With none, the room
 /// behind it rings among the notes, and the lips leave a note for the other side
@@ -335,8 +337,8 @@ const TOUCHES: (f32, f32) = (0.72, 0.61);
 /// What a straight mute's end, a cup's felt and a harmon's cork take of a wave a
 /// slice of the cup, or of the stem; and over what (Hz) a harmon keeps its top to itself. (Of hard walls
 /// alone, a trumpet's stem whistles at 4350 Hz.)
-const LINED: [f32; 3] = [0.015, 0.06, 0.05];
-const CORKED: f32 = 5000.0;
+const LINED: [f32; 3] = [0.015, 0.06, 0.015];
+const CORKED: f32 = 6000.0;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
 const LOOKS: usize = 4;
@@ -1343,7 +1345,7 @@ impl Brass {
             true => 2.85 * hand * (0.85 - hand),
             false => 0.45 * hand + 0.62 * turns.cup.powi(3),
         };
-        let muted = 0.42 * turns.mute.powi(3) + 2.65 * turns.harmon.powi(6);
+        let muted = 0.42 * turns.mute.powi(3) + 2.4 * turns.harmon.powi(6);
         self.aside * (1.0 + 0.4 * turns.away + held + muted)
     }
 }
