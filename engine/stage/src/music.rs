@@ -427,6 +427,17 @@ impl Parts {
         }
     }
 
+    /// Player `with` plays all that `id` does, `up` semitones over it.
+    pub fn share(&mut self, id: u64, with: u64, up: f32) {
+        let mut notes = self.of(id).to_vec();
+        for n in &mut notes {
+            if let Sound::Pitch(midi) = &mut n.sound {
+                *midi += up;
+            }
+        }
+        self.notes.insert(with, notes);
+    }
+
     /// Sorted, deduplicated onset times in seconds across `ids` at `bpm`.
     pub fn onsets_of(&self, ids: &[u64], bpm: f32) -> Vec<f64> {
         let mut v: Vec<f64> = ids
@@ -467,36 +478,24 @@ type Kept = (&'static str, &'static str, &'static str, &'static str);
 
 /// The seats the listener would not give up. They can only become fewer: one whose seat
 /// has another row by now breaks the law ([`off_template`]).
-const KEPT: [Kept; 5] = [
-    (
-        "inside",
-        "sub",
-        "subbass",
-        "heard three rounds, 2026-12-28: the others boom in the roll or buzz",
-    ),
+const KEPT: [Kept; 3] = [
     (
         "signal",
         "sub",
         "subbass",
-        "heard three rounds, 2026-12-28: the others knock thinner or hollow",
+        "heard four rounds, 2026-12-28: the others knock thinner or hollow",
     ),
     (
         "signal",
         "synth",
         "saw lead",
-        "heard three rounds, 2026-12-28: the others are dark or pinched",
-    ),
-    (
-        "tserkva",
-        "sub",
-        "subbass",
-        "heard three rounds, 2026-12-28: the others lose the floor or lump",
+        "heard four rounds, 2026-12-28: the others are dark or pinched",
     ),
     (
         "voyagers",
         "synth",
         "saw lead",
-        "heard three rounds, 2026-12-28: the others are uneven or hollow",
+        "heard four rounds, 2026-12-28: the others are uneven, hollow or dim on top",
     ),
 ];
 
