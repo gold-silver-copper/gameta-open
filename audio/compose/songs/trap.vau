@@ -193,6 +193,14 @@
     '(section 8 open ,(warmish 0.5) (over way) ,sings (hats (far (loop hat-line))) (held (loop (low way))) ,@all)
     ; (Hot, and yet the low end is what the drop brings.)
     '(section 8 open ,(warmish 0.68) (over way) ,sings (clap (loop claps)) (hats (loop hat-line)) ,@all)))
+; For sixteen bars: the tune by itself, and half way somebody comes in under it.
+(op a-long-opening () here
+  (let sings '(lead (loop (free theme))))
+  (let all (always-there))
+  (pick
+    '(section 16 open ,(warmish 0.36) (over way) ,sings (held (enters 8 (loop (low way)))) ,@all)
+    '(section 16 open ,(warmish 0.42) (over way) ,sings (held (loop (low way))) (hats (enters 8 (far (loop hat-line)))) ,@all)
+    '(section 16 open ,(warmish 0.46) (over way) ,sings (low808 (enters 8 (loop deep))) ,@all)))
 (op a-close () here
   (if (blows-last) (one-last-blow) (pick
     '(section 8 close ,(warmish 0.3) (over way) (keys (leave 4 (loop comping))) (lead (leave 4 (loop (free theme)))))
@@ -220,12 +228,37 @@
 ; to begin with, but not what is drawn: each sets out from an order of its own. (And
 ; six more that a style can have to itself: it breaks off in a drop that is half of
 ; one, and the 808 is by itself soon after the first.)
+; (Or it finds a way of its own, `(finds-its-way)`: see `a-way`.)
+(op finds-its-way () here 0)
 (op where-it-starts () here
   (+ (is dialect 'rage) (* 2 (is dialect 'phonk)) (* 3 (is dialect 'pluggnb))))
 (op whole-song () here
   (let n (between 0 6))
   (drawn-by dialect (the-song (its-order n))))
 (op its-order (n) here (+ 1 (mod (+ n (where-it-starts)) 7)))
+; ---- A way of its own ----
+; What a song decides between its first drop and its last, each of which one hears:
+;   whether it opens for sixteen bars, and somebody comes in half way;
+;   where it goes to first, and where after that, of three places: the `air`; a `verse`,
+; the 808 and one voice and nobody else; or `halved`, where the band is at half its
+; pace, the 808 with it, and only the tune goes on as it was;
+;   whether it goes there before the tune has had a drop, or after;
+;   which of two drops is a long one: that with the tune, or the last;
+;   and how it comes home: by the 808 alone, up the way up, or straight out of a verse.
+; (A slow song has not the time for a long opening and a long drop.)
+(op a-way (bpm) here
+  (let first-place (pick 'air 'verse 'halved))
+  (let others (if (is first-place 'air) '(to verse halved) (if (is first-place 'verse) '(to halved air) '(to air verse))))
+  (let next (pick 'the-one 'the-other 'nowhere))
+  (let then-to (if (is next 'nowhere) 'nowhere (nth others (if (is next 'the-one) 1 2))))
+  (let opens-long (is (pick 'opens-long 'opens-as-ever 'opens-as-ever) 'opens-long))
+  ; (And one that goes nowhere else has to be long somewhere.)
+  (let drops-long (if (if (< bpm 130) opens-long 0) 0 (if (is then-to 'nowhere) 1 (is (pick 'drops-long 'drops-as-ever) 'drops-long))))
+  ; (There is one way up in it at the least.)
+  (let home (pick 'by-the-808 'up 'out-of-a-verse))
+  (let climbs-in (if (is home 'out-of-a-verse) 1 (is (pick 'climbs-in 'drops-in) 'climbs-in)))
+  '(way ,first-place ,then-to ,opens-long ,drops-long ,(if (* (is home 'out-of-a-verse) (is then-to 'verse)) 'up home) ,climbs-in ,(is (pick 'the-tune-first 'the-place-first) 'the-tune-first)))
+(op goes-by (way place) here (+ (is (nth way 1) place) (is (nth way 2) place) (* (is place 'verse) (is (nth way 5) 'out-of-a-verse))))
 (op the-song (order) here
   (let mode (a-mode))
   (let bpm (a-tempo))
@@ -238,10 +271,11 @@
   (let bed (a-bed))
   (let all (always-there))
   (let few (gathers))
-  (let lone (- 1 (+ (is order 3) (is order 7))))
+  (let way-there (if (finds-its-way) (a-way bpm) '(way none nowhere 0 0 none 0 0)))
+  (let lone (if (finds-its-way) (is (nth way-there 5) 'by-the-808) (- 1 (+ (is order 3) (is order 7)))))
   ; (It glides only into a way up.)
   (let glide (if (* lone (- 1 (is order 8))) (a-glide) 0))
-  (let feints (if (< 7 order) 1 (if (+ (= order 1) (= order 4) (= order 6)) (pick 0 0 1) 0)))
+  (let feints (if (finds-its-way) 0 (if (< 7 order) 1 (if (+ (= order 1) (= order 4) (= order 6)) (pick 0 0 1) 0))))
   (let a-feint (if feints '(l feint) '(l)))
   (let becomes (vau (first-of-all) there '(l ,@(it-becomes '(e ,@first-of-all ,(new-ends)) turn mode mark) ,@(to-the-air))))
   (let changed (it-becomes '(e ,(ends-in-a-drop)) turn mode mark))
@@ -254,6 +288,16 @@
   (let third-drop (vau (answer) there '(l ,@(the-switch things from by 1) ,@(if (count answer) (each-drop 2) '(l)) ,@answer
     (rewrite drop (hotter 0.03) (joined-by ,bed) (joined-by (other (loop reply))) (left-by rasp) (joined-by (growl (loop (low (low (rooted low-line))))))) drop)))
   (let sunk '(l (rewrite reply (answering theme way) sunken)))
+  ; (Of `a-way`: to a place, and what the tune has become by then; and home.)
+  (let goes-to (vau (place by-then) there (if (is place 'nowhere) '(l ,@by-then)
+    (if (is place 'air) '(l ,@by-then ,@(to-the-air) air ,@(from-the-air)) '(l ,@by-then ,place)))))
+  (let the-way (vau (w) there
+    (let there-first (goes-to (nth w 1) (it-becomes '(e ,(new-ends)) turn mode mark)))
+    (let a-drop (if (eval (nth w 4) there)
+      '(l ,@(but-last second-drop) (rewrite drop longer (joined-by (every 8 (rewrite hat-bars as-written thinned) (rewrite low-line (in-bar 1 talkative) (in-bar 3 talkative))))) drop (rewrite drop shorter (left-by every))) second-drop))
+    '(s ,@(if (eval (nth w 7) there) '(s ,@a-drop ,@there-first) '(s ,@there-first ,@a-drop))
+        ,@(goes-to (nth w 2) sinks) ,@(third-drop sunk)
+        ,@(if (is (nth w 5) 'by-the-808) '(s alone climb) (if (is (nth w 5) 'up) '(s climb) '(s verse))))))
   ; There is one way into the last drops, of eight bars or twelve: the 808 alone, or
   ; the air, and straight out of it the way up. (Or, in one order, the way up only.)
   (let home '(l ,@(it-comes-home turn mode mark) ,@(at-home)))
@@ -289,10 +333,12 @@
       ,@(if glide '(l (low808 (loop (one-long-glide ,glide ,mode way))) (growl (loop (high (one-long-glide ,glide ,mode way))))) '(l (low808 (loop deep)) (growl (loop (low (low (rooted low-line)))))))
       (held (loop (low way))) ,@(pick '(l) '(l (lead (loop (far (free theme))))))))) '(l))
     ,@(if feints '(l (phrase feint (section 4 full ,(warmish 0.72) (over way) (low808 (loop deep)) (kick (loop feet)) (clap (loop claps)) (lead (loop (free theme)))))) '(l))
-    (phrase air (section 8 quiet ,(warmish 0.43) (over way)
+    ,@(if (goes-by way-there 'verse) '(l (phrase verse (section 8 still ,(warmish 0.48) (over way) (lead (loop (free theme))) (low808 (loop deep)) (growl (loop (low (low (rooted low-line)))))))) '(l))
+    ,@(if (goes-by way-there 'halved) '(l (phrase halved (section 8 full ,(warmish 0.7) (over way) (lead (loop (free theme))) (low808 (loop (half-time deep))) (kick (loop (half-time feet))) (clap (loop (half-time claps))) (hats (loop tick)) (held (loop (low way))) ,@all))) '(l))
+    ,@(if (if (finds-its-way) (goes-by way-there 'air) 1) '(l (phrase air (section 8 quiet ,(warmish 0.43) (over way)
       (lead (loop ,(pick '(free theme) '(far (free theme))))) ,@all 
       ; (Never the tune and one that is far off: that is a hole.)
-      ,@(pick '(l (held (loop (low way))) (keys (far (loop comping)))) '(l (low808 (loop deep)) (held (loop (low way)))) '(l (hats (far (loop hat-line))) (held (loop (low way)))) '(l (keys (loop comping)) (low808 (loop deep))))))
+      ,@(pick '(l (held (loop (low way))) (keys (far (loop comping)))) '(l (low808 (loop deep)) (held (loop (low way)))) '(l (hats (far (loop hat-line))) (held (loop (low way)))) '(l (keys (loop comping)) (low808 (loop deep))))))) '(l))
     (song ,@(said-once '(l ,(a-name)
       (style ,dialect)
       (bpm ,bpm)
@@ -301,10 +347,10 @@
       ,@(the-room)
       ,(a-world)
       ,(a-band glide bpm)
-      ,(an-opening bpm)
-      ,@(maybe climb)
+      ,(if (eval (nth way-there 3) here) (a-long-opening) (an-opening bpm))
+      ,@(if (finds-its-way) (if (eval (nth way-there 6) here) '(l climb) '(l)) (maybe climb))
       drop
-      ,@(nth '(orders
+      ,@(if (finds-its-way) '(s ,@(the-way way-there) ,@home) (nth '(orders
         (s ,@second-drop ,@a-feint ,@(becomes '(e)) air ,@(from-the-air) ,@sinks ,@(third-drop sunk) alone climb ,@home)
         (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop ,@sinks ,@(third-drop sunk) alone climb ,@home)
         (s ,@changed ,@second-drop ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@home ,@(third-drop '(e)))
@@ -317,9 +363,9 @@
         (s ,@(becomes '(e)) air ,@(from-the-air) climb ,@second-drop feint ,@sinks alone climb ,@(third-drop sunk) climb ,@home)
         (s ,@changed ,@second-drop alone climb ,@sinks ,@(third-drop sunk) feint ,@(to-the-air) air ,@(from-the-air) climb ,@home)
         (s alone climb ,@changed ,@second-drop feint ,@sinks ,@(to-the-air) air ,@(from-the-air) climb ,@(third-drop sunk) climb ,@home)
-        (s ,@(becomes '(e)) air ,@(from-the-air) ,@second-drop alone climb ,@sinks ,@(third-drop sunk) feint climb ,@home)) order)
+        (s ,@(becomes '(e)) air ,@(from-the-air) ,@second-drop alone climb ,@sinks ,@(third-drop sunk) feint climb ,@home)) order))
       ,@(the-switch things from by 2)
-      (rewrite drop the-finale ,@(if (+ (= order 3) (= order 7) (ends-long)) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
+      (rewrite drop the-finale ,@(if (if (finds-its-way) (- 1 (eval (nth way-there 4) here)) (+ (= order 3) (= order 7) (ends-long))) '(e longer) '(e)) (joined-by (lead (loop (free theme)))) (joined-by (other (loop reply))) (joined-by (held (moving 0.7 (loop (low way))))) (joined-by (keys (loop comping))))
       drop
       ,(a-close)))))
     (the-seams)))

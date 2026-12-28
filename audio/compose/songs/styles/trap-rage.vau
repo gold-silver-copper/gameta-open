@@ -47,6 +47,7 @@
 (op own-phrases () here '(l))
 (op gathers () here '(g ,(pick 2 3) ,(pick 4 5)))
 (op blows-last () here (pick 1 1 0 0 0))
+(op finds-its-way () here 1)
 (op own-808 () here '808-blown)
 (op a-band (glides bpm) here
   (the-band glides
