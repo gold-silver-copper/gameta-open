@@ -207,7 +207,7 @@ impl Patch {
         shape: 0.65,
         cup: 3.6e-6,
         throat: (0.001_83, 0.0117),
-        lips: ((7.2, 9.6), 1.31),
+        lips: ((7.0, 9.6), 1.31),
         late: 1.0,
         opens: (0.65, 0.06),
         struck: 2.77,
@@ -344,7 +344,7 @@ const WALLS: (f32, f32) = (0.15, 0.06);
 /// while it is on its way in, and the lips leave a note for the other side of
 /// that.) A plunger's is felt from here on, all of it a twentieth of its way
 /// later; a mute's from its first eighth to its last.
-const SOAKS: (f32, f32) = (0.05, 0.1);
+const SOAKS: (f32, f32) = (0.05, 0.3);
 const NEARS: f32 = 0.56;
 /// How many places of each slice of the bell are looked at: what stands in it
 /// begins and ends where it does, not where a slice does.
