@@ -1555,6 +1555,7 @@ const DROP: f32 = 3.0;
 /// hits; eight tenths of it are a hole.)
 const SHARP: f64 = 0.5;
 
+pub static SCRATCH: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(13);
 /// Each section's lean, by its heat against the song's hottest: as loud
 /// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down),
 /// but never more than `FLOOR` under the hard sections with what it plays
@@ -1563,6 +1564,7 @@ const SHARP: f64 = 0.5;
 /// what follows it, and the cooler a section the more of the room and the
 /// echo come back and the longer the room rings.
 pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
+    let floor = SCRATCH.load(std::sync::atomic::Ordering::Relaxed) as f32;
     let s = &plan.sections;
     let top = s.iter().map(|x| x.energy).fold(0.0f32, f32::max).max(0.05);
     let cool = |x: &Section| (1.0 - x.energy.max(0.0) / top).clamp(0.0, 1.0);
@@ -1598,7 +1600,15 @@ pub(super) fn leans(plan: &Plan, played: &[f32]) -> Vec<Lean> {
         match x.role {
             Role::Hard => climb(i),
             _ => {
-                let own = heat.clamp(-DEEPEST, 0.0).max(under(i) - FLOOR).min(0.0);
+                let own = heat.clamp(-DEEPEST, 0.0).max(under(i) - floor).min(0.0);
+                if i == 0 {
+                    println!(
+                        "DESK heat {heat:.1} under {:.1} ceiling {:.1} lean {:.1}",
+                        under(i),
+                        ceiling(i),
+                        own.min(ceiling(i))
+                    );
+                }
                 own.min(ceiling(i))
             }
         }
