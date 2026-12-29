@@ -1,17 +1,17 @@
 //! Diatonic octave species, not modern chord progressions: two tetrachords
 //! separated by a tone. Different rhythmic feet set off each procession.
 use super::{Study, Study::*};
-use engine::music::{Parts, Score, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Sheet, Sound, build_sheet};
 pub(super) struct Ode(pub Study);
 const BARS: usize = 60;
 impl Ode {
     fn band(&self) -> &'static [&'static str] {
         match self.0 {
             Clay => &["kanun", "pluck", "flute", "tapan", "bodhran", "strings"],
-            Bronze => &["glass", "vibes", "bell", "cello", "strings", "kanun"],
+            Bronze => &["glass", "vibes", "bell", "strings", "strings", "kanun"],
             Marble => &[
-                "choir", "chant", "horn", "flute", "cello", "strings", "timpani",
+                "choir", "chant", "horn", "flute", "strings", "strings", "timpani",
             ],
         }
     }
@@ -23,11 +23,10 @@ impl Score for Ode {
     fn groove(&self) -> (f64, f64) {
         (24., 36.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, b: f64) -> f32 {
         ((self.bars() * 4. - b) / 7.).clamp(0., 1.) as f32
     }
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let mut p = Parts::default();
         for bar in 0..BARS {
             let t = bar as f64 * 4.;
@@ -63,9 +62,9 @@ impl Score for Ode {
                         p.tone(3, t + 2., 1.8, 64. + c, lift * 0.8);
                     }
                     if !cadence && scene != 2 {
-                        p.hit(4, t, 1., stroke("tapan", "boom"), lift);
+                        p.hit(4, t, 1., Sound::Stroke("boom"), lift);
                         for dt in [1.5, 3.] {
-                            p.hit(5, t + dt, 0.5, stroke("bodhran", "tap"), lift);
+                            p.hit(5, t + dt, 0.5, Sound::Stroke("tap"), lift);
                         }
                     }
                 }
@@ -134,19 +133,21 @@ impl Score for Ode {
                     name,
                     (i as f32 - 3.) * 0.13,
                     0.49,
-                    0.52,
-                    false,
+                    match name {
+                        "glass" => 0.443,
+                        "chant" => 0.469,
+                        _ => 0.52,
+                    },
                 )
             })
             .collect();
-        build_song(
+        build_sheet(
             80.,
             Bus {
                 level: 0.78,
                 echo: 0.14,
-                lofi: 0.,
+                tape: 0.,
             },
-            BARS,
             &tracks,
             |id| p.of(id).to_vec(),
         )
@@ -156,15 +157,15 @@ impl Score for Ode {
 fn scores_are_playable() {
     for study in [Clay, Bronze, Marble] {
         let ode = Ode(study);
-        let song = ode.song();
-        assert_eq!(song.tracks.len(), ode.band().len());
-        for tr in song.tracks {
-            let notes = tr.all_notes();
+        let song = ode.sheet();
+        assert_eq!(song.players.len(), ode.band().len());
+        for tr in song.players {
+            let notes = tr.notes;
             assert!(!notes.is_empty(), "{}", tr.name);
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= engine::music::BAR * BARS as u32);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let synth::score::Sound::Pitch(v) = n.sound {
+                if let synth::sheet::Sound::Pitch(v) = n.sound {
                     assert!((24.0..=96.).contains(&v));
                 }
             }

@@ -3,7 +3,7 @@
 
 use super::eval::{Blame, Eval, Here, R, Value, changed};
 use super::hands::{self, Manner};
-use super::music::{Air, Event, Joint, Music, Pull, Taken, What};
+use super::music::{Air, Event, Joint, Music, Palm, Pull, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Form, Node};
 use super::tape::{self, How};
@@ -23,11 +23,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 use synth::fx::desk::{Bus, Track as Channel};
-use synth::instruments::Kind;
 use synth::instruments::node::modelled::name_of;
 use synth::instruments::node::sounds::{Row, rows, word_of};
 use synth::instruments::node::wobble::CHARACTERS;
-use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, Stroke, catalogue};
+use synth::instruments::node::{self, Drum, Gabber, Kit, KitPreset, ModelKit, Stroke, catalogue};
+use synth::instruments::{Kind, Model};
 
 /// The wobble by itself, as loud as the characters it may turn into.
 static BARE: node::WobblePreset = node::WobblePreset {
@@ -200,6 +200,7 @@ impl Player {
             ),
             Instrument::Kit(_)
             | Instrument::Gabber(_)
+            | Instrument::Hand(_)
             | Instrument::Noise(_)
             | Instrument::Deck => band,
         }
@@ -212,6 +213,8 @@ pub enum Instrument {
     Kit(KitPreset),
     Gabber(node::GabberPreset),
     Brass(node::BrassPreset),
+    /// A skin under bare hands.
+    Hand(Model),
     /// Wind or a siren alone: it plays rises and falls.
     Noise(node::riser::RiserPreset),
     /// A deck alone: it plays what others put on tape.
@@ -999,6 +1002,12 @@ pub(super) fn sounds() -> BTreeMap<String, Instrument> {
     gabber::PRESETS.iter().for_each(|p| put(p.name, Gabber(*p)));
     riser::PRESETS.iter().for_each(|p| put(p.name, Noise(*p)));
     (blown::BRASS_PRESETS.iter()).for_each(|p| put(p.name, Brass(*p)));
+    // (Of the skins those that a row says how a hand plays.)
+    let under = |m: &Model| {
+        let is = word_of(name_of(*m));
+        rows().iter().any(|r| r.hand.is_some() && r.is == is)
+    };
+    (Model::ALL.into_iter().filter(under)).for_each(|m| put(name_of(m), Instrument::Hand(m)));
     let mut put = |name: &str, s| put(name, Instrument::Sound(s));
     one.into_iter().for_each(|(name, s)| put(name, s));
     BASSES.iter().for_each(|(name, s)| put(name, *s));
@@ -1098,6 +1107,8 @@ pub(super) fn compass(i: Instrument, role: Kind) -> Option<(f32, f32)> {
 /// own pitch has room for.
 fn bend_reach(i: Instrument) -> f32 {
     match i {
+        // (No song's keys and pipes have a pitch to turn.)
+        Instrument::Sound(Sound::Grand | Sound::Pipes | Sound::PipePad) => 0.0,
         Instrument::Brass(_) | Instrument::Sound(Sound::Wood(_)) => 2.0,
         Instrument::Sound(
             Sound::Bars(_)
@@ -1158,7 +1169,8 @@ pub(super) fn scored(
     let hushes = hushes(&song.music)?;
     let stops = stops(&song.music)?;
     let plan = plan(song)?;
-    let mut leans = lean(leans(&plan, &as_played(song, &plan)));
+    let reckoned = as_played(song, &plan);
+    let mut leans = lean(leans(&plan, &reckoned));
     // (What a scene says of itself goes on top: nobody evens it out again.)
     let says = song.music.events.iter().filter_map(|e| match e.what {
         What::Section { louder, .. } => Some(louder),
@@ -1172,6 +1184,9 @@ pub(super) fn scored(
         .filter(|s| sharp(s, song.bpm))
         .collect();
     let mut score = Score::new(plan.chart(desk(song, &plan, &hushes, &leans)?));
+    score.loud = (reckoned.iter().zip(&leans))
+        .map(|(p, l)| p + l.level.0)
+        .collect();
     let mut said = Vec::new();
     let mut echoing: Vec<Rc<str>> = Vec::with_capacity(OWN_ECHOES);
     for p in &song.players {
@@ -1564,6 +1579,7 @@ fn as_played(song: &Song, plan: &Plan) -> Vec<f32> {
         let (db, eff_sec) = match e.what {
             What::Read(_) => (BASE + DECK_OFF + said, dur),
             What::Sweep { vel, .. } => (BASE + SUST_OFF + said + vel_db(vel), dur),
+            What::Palm { vel, .. } => (BASE + KIT_OFF + said + vel_db(vel), 0.10),
             What::Hit { drum, vel, .. } => match pl.instrument {
                 Instrument::Gabber(_) => (
                     BASE + BASS_OFF - 4.0 + said + GDIST_VEL * vel_db(vel),
@@ -2415,7 +2431,7 @@ pub(super) fn is_kick(players: &[Player], e: &Event) -> bool {
 /// one stroke, as hard as the hardest.
 pub(super) fn struck(music: &Music, is: &dyn Fn(&Event) -> bool) -> Result<Vec<(Q, f32)>, Refused> {
     let loud = |e: &Event| match e.what {
-        What::Hit { vel, .. } | What::Note { vel, .. } => Some(vel),
+        What::Hit { vel, .. } | What::Note { vel, .. } | What::Palm { vel, .. } => Some(vel),
         _ => None,
     };
     let hushes = hushes(music)?;
@@ -2513,12 +2529,9 @@ fn stepped(
     music: &mut Line,
     range: Option<(f32, f32)>,
 ) -> Result<(), Refused> {
-    let (bow, keys) = match instrument {
-        Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright) => {
-            (true, false)
-        }
-        Instrument::Sound(Sound::Grand | Sound::Pipes | Sound::PipePad) => (false, true),
-        Instrument::Sound(Sound::Cloud(_)) => (false, false),
+    let bow = match instrument {
+        Instrument::Sound(Sound::Cello | Sound::Viola | Sound::Violin | Sound::Upright) => true,
+        Instrument::Sound(Sound::Cloud(_)) => false,
         _ => return Ok(()),
     };
     let Line::Notes(_, voices) = music else {
@@ -2534,10 +2547,6 @@ fn stepped(
                 continue;
             };
             let by = glide.to();
-            if keys && by.abs() <= 2.0 {
-                voice.push(note);
-                continue;
-            }
             let by = if bow { by } else { by.round() };
             let pitch = reached(
                 note.v.pitch + by.clamp(-127.0, 127.0),
@@ -2547,12 +2556,7 @@ fn stepped(
                 voice.push(note);
                 continue;
             }
-            let half = note.len.over(Q::bars(2))?;
-            let len = if keys {
-                Q::ratio::<1, 32>().min(half)
-            } else {
-                half
-            };
+            let len = note.len.over(Q::bars(2))?;
             note.len = note.len.minus(len)?;
             note.v.intent.short = false;
             let mut end = note.clone();
@@ -2561,9 +2565,6 @@ fn stepped(
             end.v.pitch = pitch;
             end.v.intent.accent = false;
             end.v.intent.joined = bow;
-            if keys {
-                end.v.vel = Vel::new(0.7 * f64::from(note.v.vel.get()))?;
-            }
             voice.extend([note, end]);
         }
     }
@@ -2621,7 +2622,9 @@ fn played(
     let mut strip = p.strip()?;
     let airs: Vec<(Q, Air)> = (events.iter())
         .filter_map(|e| match e.what {
-            What::Note { air, .. } | What::Hit { air, .. } => Some((e.at, air)),
+            What::Note { air, .. } | What::Hit { air, .. } | What::Palm { air, .. } => {
+                Some((e.at, air))
+            }
             _ => None,
         })
         .collect();
@@ -2636,6 +2639,7 @@ fn played(
     }
     let mut notes = Vec::new();
     let mut struck = false;
+    let mut palms = Vec::new();
     let mut sweeps = Vec::new();
     // (A siren wails between two low notes, wind goes all the way.)
     let (low, high) = match p.instrument {
@@ -2700,6 +2704,9 @@ fn played(
                 });
             }
             What::Hit { .. } => struck = true,
+            What::Palm {
+                stroke, vel, tune, ..
+            } => palms.push((e.at, *stroke, *vel, *tune)),
             What::Sweep { up, vel } => sweeps.push(Placed {
                 at: e.at,
                 len: e.len,
@@ -2775,8 +2782,19 @@ fn played(
             Vec::new(),
         ));
     }
+    if !palms.is_empty() {
+        let voice = Box::new(under_a_hand(p, &palms, clock)?);
+        let out_to = strip.clone();
+        out.push((name, Part::Voiced { voice, out: out_to }, Vec::new()));
+    }
     if !notes.is_empty() {
         match p.instrument {
+            Instrument::Hand(_) => {
+                return Err(Refused(format!(
+                    "{}: {} is given notes and is a skin under a hand",
+                    p.at, p.name
+                )));
+            }
             Instrument::Kit(_) => {
                 return Err(Refused(format!(
                     "{}: {} is given notes and is a kit",
@@ -2844,7 +2862,7 @@ fn played(
                         said_of.entry(key(n)).or_default().push(own);
                     }
                 }
-                // (A bow or a single singing string holds one line.)
+                // (A single singing string holds one line.)
                 let_go(&mut notes)?;
                 let single =
                     matches!(p.instrument, Instrument::Sound(Sound::Guitar(g)) if g.patch.single);
@@ -2863,18 +2881,8 @@ fn played(
                 }
                 let mut voices = Line::pitched(p.chair, notes)?;
                 stepped(p.instrument, &mut voices, range)?;
-                let bowed = matches!(
-                    p.instrument,
-                    Instrument::Sound(
-                        Sound::Cello
-                            | Sound::Viola
-                            | Sound::Violin
-                            | Sound::Upright
-                            | Sound::BowedLow
-                    )
-                );
                 match voices {
-                    Line::Notes(role, voices) if bowed || single => {
+                    Line::Notes(role, voices) if single => {
                         for v in voices {
                             let line = Line::Notes(role, vec![v]);
                             lines.push((bench(p.chair, strip.clone()), line));
@@ -3636,6 +3644,57 @@ fn deck_level(song: &Song, p: &Player, take: &Taken) -> f32 {
         (Some(live), Some(raw)) => said + live - raw,
         _ => p.channel.level,
     }
+}
+
+/// What two hands play on a skin. Each of the four strokes is one of its own, as its
+/// row of the book says; and there are no more hands than two.
+fn under_a_hand(
+    p: &Player,
+    palms: &[(Q, Palm, f32, f32)],
+    clock: Clock,
+) -> Result<Voiced<ModelKit>, Refused> {
+    let (Instrument::Hand(skin), Some(own)) = (p.instrument, p.row.hand) else {
+        return Err(Refused(format!(
+            "{}: {} is given a hand's strokes (tone, slap, mute, tap) and is no hand drum",
+            p.at, p.name
+        )));
+    };
+    let skin = ModelKit::new(skin);
+    let mut hands: BTreeMap<i64, BTreeSet<Palm>> = BTreeMap::new();
+    let mut notes = Vec::new();
+    for &(at, stroke, vel, tune) in palms {
+        let step = at.times(16)?.floor();
+        let there = hands.entry(step).or_default();
+        there.insert(stroke);
+        if there.len() > 2 {
+            return Err(Refused(format!(
+                "{}: {} has two hands, and three strokes at once in bar {}",
+                p.at,
+                p.name,
+                step.div_euclid(16) + 1
+            )));
+        }
+        let (word, harder) = own.get(stroke as usize).copied().unwrap_or_default();
+        let vel = vel * 10f32.powf(harder / 20.0);
+        let piece = skin
+            .piece(word)
+            .ok_or_else(|| Refused(format!("{}: {} has no stroke \"{word}\"", p.at, p.row.word)))?;
+        notes.push(Placed {
+            at: swung(at, clock.swing_on(step))?,
+            len: Q::sixteenths(1),
+            v: Sounding {
+                hit: node::Piece { tune, ..piece },
+                vel: Vel::new(f64::from(vel).clamp(0.0, 1.0))?,
+                glide: None,
+            },
+        });
+    }
+    notes.sort_by_key(|n| n.at);
+    Ok(Voiced {
+        recipe: skin,
+        notes,
+        pitch: None,
+    })
 }
 
 /// A kit's part as it was played, and what was struck when.
@@ -4655,7 +4714,7 @@ mod tests {
 
     /// Read the player's requests, not the bends still written on the page.
     #[test]
-    fn a_bend_under_one_bow_and_a_grace_on_the_keys() {
+    fn a_bend_is_two_notes_under_one_bow_and_on_a_pad() {
         use crate::pattern::tower::cello::PerformedCello;
         let play = |instrument| {
             let text = format!(
@@ -4668,7 +4727,7 @@ mod tests {
             score.parts()[0].1.clone()
         };
         let part = play("cello");
-        let asks = part.voice::<PerformedCello>().unwrap().asks();
+        let asks = &part.voice::<PerformedCello>().unwrap().lines()[0];
         assert_eq!(asks.len(), 4);
         for (pair, by) in asks.as_chunks::<2>().0.iter().zip([-2.0, 7.0]) {
             assert_eq!(pair[1].pitch, pair[0].pitch + by);
@@ -4681,17 +4740,6 @@ mod tests {
         let pad = pad.voice::<crate::pattern::score::Pads>().unwrap();
         assert_eq!(pad.notes.len(), 4);
         assert_eq!(pad.notes[1].v.pitch.get(), pad.notes[0].v.pitch.get() - 2);
-        for name in ["grand", "pipes", "pipe-pad"] {
-            let Part::Voiced { voice, .. } = play(name) else {
-                panic!()
-            };
-            let notes = voice.placed();
-            assert_eq!(notes.len(), 3, "{name}");
-            assert_eq!(notes[0].1, Q::BAR);
-            assert_eq!(notes[2].1, Q::ratio::<1, 32>());
-            assert_eq!(notes[2].0.plus(notes[2].1).unwrap(), Q::bars(2));
-            assert!(notes[2].2 < notes[1].2);
-        }
         let part = play("tonewheels");
         let organ = part.voice::<Voiced<node::Tonewheels>>().unwrap();
         assert_eq!(organ.notes.len(), 2);

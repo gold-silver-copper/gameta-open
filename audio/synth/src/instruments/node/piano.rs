@@ -169,7 +169,7 @@ impl Instrument for Piano {
 /// A note's own level (a factor) and brightness at frame `at`.
 fn level(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32) {
     (
-        super::gain(cx.note_value(occ, Grand::GAIN).at(at)),
+        cx.note_gain(occ, Grand::GAIN, at),
         cx.note_value(occ, Grand::TIMBRE).at(at),
     )
 }

@@ -205,6 +205,13 @@ pub struct DrumTone {
     /// full stroke pressed into what rings after it (a soft one hardly: a
     /// ghost note stays one). 0: not at all.
     pub press: f32,
+    /// How much the head underneath and the closed air in the shell answer
+    /// the struck head: 1 for a two-headed drum, 0 for one head open at the
+    /// back (a frame drum).
+    pub under: f32,
+    /// Where the stroke lands, from the middle of the head (0) to its rim
+    /// (1).
+    pub place: f32,
 }
 
 impl DrumTone {
@@ -224,6 +231,8 @@ impl DrumTone {
         drop_time: 0.01,
         beater: 0.0,
         press: 0.0,
+        under: 1.0,
+        place: LANDS,
     };
     /// A 12 inch rack tom.
     pub const TOM: DrumTone = DrumTone {
@@ -241,6 +250,8 @@ impl DrumTone {
         drop_time: 0.01,
         beater: 0.0,
         press: 0.0,
+        under: 1.0,
+        place: LANDS,
     };
     /// A 22 inch kick with a pillow in it, under a felt beater.
     pub const KICK: DrumTone = DrumTone {
@@ -258,6 +269,8 @@ impl DrumTone {
         drop_time: 0.006,
         beater: 1.0,
         press: 0.0,
+        under: 1.0,
+        place: LANDS,
     };
 
     /// The same drum with its head tuned to `hz` (one that is no pitch
@@ -304,6 +317,8 @@ impl DrumTone {
             drop_time: within(self.drop_time, 1e-4, 1.0),
             beater: within(self.beater, 0.0, 8.0),
             press: within(self.press, 0.0, 8.0),
+            under: within(self.under, 0.0, 2.0),
+            place: within(self.place, 0.0, 1.0),
         }
     }
 }
@@ -652,7 +667,7 @@ impl Drum {
         // beater place, initial tension jump, and foot bury/rebound damping.
         let drift_amt = if is_kick { 0.017 } else { DRIFT };
         let hz = t.hz.max(1.0) * (1.0 + drift_amt * drift);
-        let base_place = self.place.map_or(LANDS, |p| within(p, 0.0, 1.0));
+        let base_place = self.place.map_or(t.place, |p| within(p, 0.0, 1.0));
         let place_scatter = if is_kick {
             0.12 * place_v
         } else {
@@ -701,22 +716,28 @@ impl Drum {
         self.full = full;
         // The head underneath answers the one struck most where their
         // pitches are close: each of its modes is rung by as much of a
-        // turn as it makes a sample, so as hard at any rate.
+        // turn as it makes a sample, so as hard at any rate. Zero on a
+        // single-headed drum open at the back.
         let turn = std::f32::consts::TAU / self.rate;
+        let under = within(t.under, 0.0, 2.0);
         let under_ratio = UNDER * (1.0 + 0.028 * tension_v);
         for (k, ratio) in MEMBRANE.into_iter().take(3).enumerate() {
             let above = k as f32;
             let pitch = hz * ratio * under_ratio;
             let ring = (UNDER_RING * ring_base / (1.0 + damp_base * above)).max(0.005);
-            self.under
-                .set(k, pitch, ring, THROUGH * turn * pitch / (1.0 + above));
+            self.under.set(
+                k,
+                pitch,
+                ring,
+                under * THROUGH * turn * pitch / (1.0 + above),
+            );
         }
         let air = hz * AIR;
         self.under.set(
             3,
             air,
             (AIR_RING * ring_base).max(0.005),
-            AIR_THROUGH * turn * air,
+            under * AIR_THROUGH * turn * air,
         );
         self.age = 0;
         self.until = 0;

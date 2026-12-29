@@ -267,37 +267,15 @@ fn loud(x: &[f32]) -> f64 {
     (x.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / x.len().max(1) as f64).sqrt()
 }
 
-/// What is asked: each word, of the first three instruments of a kind that have
-/// it (all four of the brass), in their order. (Many rows are one instrument.)
+/// What is asked: each word of every instrument that has it, in their order.
 fn asked() -> Vec<(String, Instrument, &'static PortSpec)> {
     let mut all = Vec::new();
-    let mut done: Vec<String> = Vec::new();
     for name in instruments() {
-        let Some((i, _)) = instrument(&name) else {
-            continue;
-        };
-        for k in knobs(i) {
-            let kind = match i {
-                Instrument::Sound(s) => format!("{:?}", std::mem::discriminant(&s)),
-                Instrument::Kit(k) if k.is_acoustic() => "KitAcoustic".to_owned(),
-                Instrument::Kit(_) => "KitMachine".to_owned(),
-                other => format!("{:?}", std::mem::discriminant(&other)),
-            };
-            let key = format!("{} {kind}", k.word);
-            // (Every size of the brass: each has a bell of its own to move.)
-            let most = if matches!(i, Instrument::Brass(_)) {
-                4
-            } else {
-                3
-            };
-            if done.iter().filter(|d| **d == key).count() >= most {
-                continue;
-            }
-            done.push(key);
-            all.push((name.clone(), i, k));
+        if let Some((i, _)) = instrument(&name) {
+            all.extend(knobs(i).into_iter().map(|k| (name.clone(), i, k)));
         }
     }
-    assert!(done.len() > 8, "{done:?}");
+    assert!(all.len() > 500, "{} words", all.len());
     all
 }
 
@@ -377,6 +355,12 @@ fn heard_and_no_click(part: usize) {
             let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();
             heard = loud(&off) / loud(&ends[0]).max(1e-9);
         }
+        // (Or a bass speaks with another voice than its own, which has no mouth.)
+        if heard < 0.02 && k.word == "mouth-size" {
+            let ends = [lo, hi].map(|x| render(&format!("(voice 2) ({} {x})", k.word), ""));
+            let off: Vec<f32> = ends[0].iter().zip(&ends[1]).map(|(a, b)| a - b).collect();
+            heard = loud(&off) / loud(&ends[0]).max(1e-9);
+        }
         if heard < 0.02 {
             wrong.push(format!("{name}: {} does nothing ({heard:.4})", k.word));
         }
@@ -393,7 +377,7 @@ fn heard_and_no_click(part: usize) {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-const PARTS: usize = 6;
+const PARTS: usize = 12;
 
 macro_rules! parts {
     ($($name:ident $part:literal)*) => {
@@ -417,6 +401,12 @@ parts! {
     all_that_is_turned_is_heard_and_nothing_clicks_3 3
     all_that_is_turned_is_heard_and_nothing_clicks_4 4
     all_that_is_turned_is_heard_and_nothing_clicks_5 5
+    all_that_is_turned_is_heard_and_nothing_clicks_6 6
+    all_that_is_turned_is_heard_and_nothing_clicks_7 7
+    all_that_is_turned_is_heard_and_nothing_clicks_8 8
+    all_that_is_turned_is_heard_and_nothing_clicks_9 9
+    all_that_is_turned_is_heard_and_nothing_clicks_10 10
+    all_that_is_turned_is_heard_and_nothing_clicks_11 11
 }
 
 /// The measure hears a click that is planted.
@@ -432,7 +422,9 @@ fn a_planted_click_is_found() {
 }
 
 /// A part planned ahead obeys the hand: a light bow and a hard one are two
-/// sounds, and one that leans in within a note goes from the one to the other.
+/// sounds, the hard one the brighter, and one that leans in within a note goes from
+/// the one to the other. (Asked for a difference either way, this held for a hard bow
+/// that creaked an octave down, darker than the light one.)
 #[test]
 fn a_cellist_plans_with_what_is_turned() {
     let of_force = |shape: &str| -> Vec<f64> {
@@ -455,7 +447,7 @@ fn a_cellist_plans_with_what_is_turned() {
     println!("light {light:.2?}\nhard {hard:.2?}\ngrown {grown:.2?}");
     let of = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
     let (a, b) = (of(&light[1..7]), of(&hard[1..7]));
-    assert!(a.max(b) > 1.3 * a.min(b), "light {a:.3}, hard {b:.3}");
+    assert!(b > 1.3 * a, "light {a:.3}, hard {b:.3}");
     let along = |x: f64| (x - a) / (b - a);
     let (before, after) = (along(of(&grown[1..4])), along(of(&grown[5..7])));
     assert!(

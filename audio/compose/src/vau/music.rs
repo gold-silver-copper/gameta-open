@@ -43,6 +43,28 @@ impl Mark {
 /// deep; held open that far, if in none.
 pub type Swing = (Q, f32);
 
+/// What a hand does on a skin: it bounces off the rim, cracks, stays, or only its
+/// fingers touch. In the order a row of the book has its own strokes for them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Palm {
+    Tone,
+    Slap,
+    Mute,
+    Tap,
+}
+
+impl Palm {
+    pub fn named(w: &str) -> Option<Palm> {
+        Some(match w {
+            "tone" => Palm::Tone,
+            "slap" => Palm::Slap,
+            "mute" => Palm::Mute,
+            "tap" => Palm::Tap,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
     Note {
@@ -59,6 +81,14 @@ pub enum What {
     },
     Hit {
         drum: Drum,
+        vel: f32,
+        /// Semitones off its own tuning.
+        tune: f32,
+        air: Air,
+    },
+    /// A hand on a skin.
+    Palm {
+        stroke: Palm,
         vel: f32,
         /// Semitones off its own tuning.
         tune: f32,

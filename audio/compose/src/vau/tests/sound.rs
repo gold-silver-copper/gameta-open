@@ -1572,9 +1572,14 @@ fn every_listed_instrument_is_hireable_and_speaks() {
                     };
                     let scored = match play::score(&song) {
                         Ok((sc, _)) => sc,
-                        Err(e) if e.0.contains("is a kit") => {
+                        Err(e) if e.0.contains("is a kit") || e.0.contains("under a hand") => {
+                            let strokes = match e.0.contains("under a hand") {
+                                true => ["tone", "slap", "mute", "tap"],
+                                false => ["kick", "snare", "clap", "hats"],
+                            };
+                            let [a, b, c, d] = strokes;
                             let kit_text = format!(
-                                "(phrase p (grid (kick \"X---\") (snare \"-X--\") (clap \"--X-\") (hats \"---X\"))) \
+                                "(phrase p (grid ({a} \"X---\") ({b} \"-X--\") ({c} \"--X-\") ({d} \"---X\"))) \
                                 (song t (bpm 120) (key d minor) \
                                 (players (v {name} (level 0))) \
                                 (section 1 full (v (loop p))))"

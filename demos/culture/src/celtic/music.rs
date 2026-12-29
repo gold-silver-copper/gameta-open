@@ -1,32 +1,32 @@
 use crate::celtic::scene::Study;
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
-const REEL: &[TrackSpec] = &[
-    (1, "Bow", "fiddle", -0.28, 0.32, 0.53, true),
-    (2, "Breath", "flute", 0.24, 0.45, 0.44, true),
-    (3, "Wire", "kanun", 0.35, 0.31, 0.42, false),
-    (4, "Skin", "bodhran", -0.14, 0.19, 0.63, false),
-    (5, "Open D", "strings", 0., 0.48, 0.42, false),
+const REEL: &[Seat] = &[
+    (1, "Bow", "fiddle", -0.28, 0.32, 0.53),
+    (2, "Breath", "flute", 0.24, 0.45, 0.44),
+    (3, "Wire", "kanun", 0.35, 0.31, 0.42),
+    (4, "Skin", "bodhran", -0.14, 0.19, 0.63),
+    (5, "Open D", "strings", 0., 0.48, 0.42),
 ];
-const AIR: &[TrackSpec] = &[
-    (1, "Wind", "flute", -0.13, 0.68, 0.55, true),
-    (2, "Tide", "cello", 0.13, 0.52, 0.54, true),
-    (3, "Footsteps", "bodhran", 0., 0.43, 0.54, false),
-    (4, "Headland", "horn", 0.37, 0.68, 0.47, true),
-    (5, "Mist", "dark choir", -0.2, 0.82, 0.38, false),
+const AIR: &[Seat] = &[
+    (1, "Wind", "flute", -0.13, 0.68, 0.55),
+    (2, "Tide", "strings", 0.13, 0.52, 0.54),
+    (3, "Footsteps", "bodhran", 0., 0.43, 0.54),
+    (4, "Headland", "horn", 0.37, 0.68, 0.47),
+    (5, "Mist", "dark choir", -0.2, 0.82, 0.359),
 ];
-const OFFICE: &[TrackSpec] = &[
-    (1, "Cantor", "chant", 0., 0.71, 0.65, true),
-    (2, "Respond", "choir", -0.21, 0.82, 0.47, false),
-    (3, "First light", "horn", 0.22, 0.7, 0.49, true),
-    (4, "Earth", "cello", -0.12, 0.53, 0.55, true),
-    (5, "Stone", "timpani", 0., 0.69, 0.49, false),
-    (6, "Sun", "bell", 0.35, 0.85, 0.4, false),
+const OFFICE: &[Seat] = &[
+    (1, "Cantor", "chant", 0., 0.71, 0.586),
+    (2, "Respond", "choir", -0.21, 0.82, 0.47),
+    (3, "First light", "horn", 0.22, 0.7, 0.49),
+    (4, "Earth", "strings", -0.12, 0.53, 0.55),
+    (5, "Stone", "timpani", 0., 0.69, 0.49),
+    (6, "Sun", "bell", 0.35, 0.85, 0.4),
 ];
 
 impl Study {
-    fn band(self) -> &'static [TrackSpec] {
+    fn band(self) -> &'static [Seat] {
         match self {
             Self::Knotwork => REEL,
             Self::Ogham => AIR,
@@ -86,14 +86,7 @@ impl Study {
                             4,
                             at,
                             0.3,
-                            stroke(
-                                "bodhran",
-                                if i.is_multiple_of(4) {
-                                    "bodhran"
-                                } else {
-                                    "bodhran tap"
-                                },
-                            ),
+                            Sound::Stroke(if i.is_multiple_of(4) { "boom" } else { "tap" }),
                             lift,
                         );
                     }
@@ -121,7 +114,7 @@ impl Study {
                                 3,
                                 t + dt,
                                 0.46,
-                                stroke("bodhran", if dt == 0. { "bodhran" } else { "bodhran rim" }),
+                                Sound::Stroke(if dt == 0. { "boom" } else { "rim" }),
                                 0.57,
                             );
                         }
@@ -172,11 +165,10 @@ impl Score for Study {
     fn groove(&self) -> (f64, f64) {
         (self.bars() / 2., self.bars() / 2. + 8.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         ((self.bars() * 4. - beat) / 6.).clamp(0., 1.) as f32
     }
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let bpm = match self {
             Self::Knotwork => 112.,
             Self::Ogham => 80.,
@@ -188,14 +180,13 @@ impl Score for Study {
             self.bar(&mut p, b);
         }
         p.sort();
-        build_song(
+        build_sheet(
             bpm,
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.13,
                 level: 0.76,
             },
-            bars,
             self.band(),
             |id| p.of(id).to_vec(),
         )
@@ -204,17 +195,17 @@ impl Score for Study {
 #[test]
 fn playable_modal_scores() {
     for study in [Study::Knotwork, Study::Ogham, Study::Newgrange] {
-        let song = study.song();
-        assert_eq!(song.tracks.len(), study.band().len());
+        let song = study.sheet();
+        assert_eq!(song.players.len(), study.band().len());
         let (a, b) = study.groove();
         assert!(a < b && b <= study.bars());
-        for tr in song.tracks {
-            let notes = tr.all_notes();
+        for tr in song.players {
+            let notes = tr.notes;
             assert!(!notes.is_empty(), "{}", tr.name);
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= study.bars() as u32 * engine::music::BAR);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let synth::score::Sound::Pitch(m) = n.sound {
+                if let synth::sheet::Sound::Pitch(m) = n.sound {
                     assert!((24.0..=96.).contains(&m));
                     let (tonic, third) = if matches!(study, Study::Ogham) {
                         (9, 4)

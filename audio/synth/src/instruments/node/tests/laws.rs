@@ -1076,7 +1076,6 @@ const KINDS: &[&str] = &[
     "Modelled",
     "Grand",
     "ModelKit",
-    "Machine",
     "Guitar",
     "Pad",
     "Wobble",
@@ -1155,16 +1154,6 @@ fn the_catalogue_lists_and_plays_every_row_1() {
     within_a_role(&catalogue_law(1));
 }
 
-#[test]
-fn every_drum_machine_row_keeps_the_voices_laws() {
-    rows_laws(crate::instruments::node::machine::PRESETS.iter().map(|p| {
-        (
-            crate::instruments::node::Machine::new(*p),
-            p.name.to_string(),
-        )
-    }));
-}
-
 /// Each group's level and tuning move that group's strokes and no other's:
 /// a stroke of every group, each alone, with one group's port moved, is the
 /// same bit for bit where it is another group's, and not where it is its
@@ -1200,30 +1189,6 @@ fn group_ports_move_their_own_group<F: Listed>(strokes: &[(F, F::Hit, usize)], w
             }
         }
     }
-}
-
-#[test]
-fn every_drum_machine_group_port_moves_its_own_group_and_only_it() {
-    use crate::instruments::node::machine::{MACHINE, TABLA};
-    use crate::instruments::node::{Machine, Word};
-    // (Each word's group as a drummer has it, not as the code says.)
-    let strokes: Vec<_> = [
-        ("k", 0),
-        ("s", 1),
-        ("h", 2),
-        ("t1", 3),
-        ("cr", 4),
-        ("dha", 5),
-    ]
-    .iter()
-    .filter_map(|(w, g)| {
-        let hit = Word::named(w)?;
-        let row = Machine::new(if *w == "dha" { TABLA } else { MACHINE });
-        Some((row, hit, *g))
-    })
-    .collect();
-    assert_eq!(strokes.len(), 6);
-    group_ports_move_their_own_group(&strokes, "drum machine");
 }
 
 #[test]
@@ -1577,13 +1542,15 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
         assert!(peak(&out) > 1e-4);
         rms(&out)
     }
-    let deep = ModelKit::named("deep kit").unwrap();
-    strike(deep, deep.piece("kick").unwrap());
-    let machine = Machine::new(machine::MACHINE);
-    strike(machine, super::heard::hit_named(&machine, "kick").unwrap());
-    let bell = super::heard::hit_named(&machine, "cowbell").unwrap();
-    let quieter = machine.trim("cowbell", -12.0, 0.0).unwrap();
-    assert!(strike(quieter, bell) < 0.9 * strike(machine, bell));
+    let studio = ModelKit::named("drum kit").unwrap();
+    strike(studio, studio.piece("kick").unwrap());
+    let bodhran = ModelKit::named("bodhran").unwrap();
+    for piece in ["boom", "tap", "rim"] {
+        strike(bodhran, bodhran.piece(piece).unwrap());
+    }
+    let boom = bodhran.piece("boom").unwrap();
+    let quieter = bodhran.trim("boom", -12.0, 0.0).unwrap();
+    assert!(strike(quieter, boom) < 0.9 * strike(bodhran, boom));
 
     let tight = Kit::new(kit::TIGHT);
     let snare = Stroke::of(Drum::Snare);
@@ -1597,9 +1564,7 @@ fn individual_kit_pieces_sound_and_take_their_trims() {
 fn an_unplayable_hit_is_refused_at_build() {
     use crate::instruments::Played;
     use crate::instruments::node::voices::Tone;
-    use crate::instruments::node::{
-        Grand, Hands, Keyed, Machine, ModelKit, Modelled, Piece, Sounded, Word, machine,
-    };
+    use crate::instruments::node::{Grand, Hands, Keyed, ModelKit, Modelled, Piece, Sounded};
     fn refused<K: Kind + Clone>(row: K, hit: K::Hit) -> bool {
         let mut s = SongBuilder::new(map());
         let n = s.add_as(NodeId(1), row);
@@ -1640,11 +1605,6 @@ fn an_unplayable_hit_is_refused_at_build() {
             tune: 0.0
         }
     ));
-    let Some(dha) = Word::named("dha") else {
-        panic!("dha")
-    };
-    assert!(refused(Machine::new(machine::MACHINE), dha));
-    assert!(!refused(Machine::new(machine::TABLA), dha));
 }
 
 /// A roll is its note's: struck on until the note's `Off`, then rung out (a
@@ -1767,7 +1727,7 @@ fn a_held_modelled_note_dies_away_at_its_off() {
     assert!(gone < 0.1 * held, "{model:?}: {gone} against {held}");
 }
 
-/// Every kit, drum machine, gabber kick, and modelled kit row struck on all its
+/// Every kit, gabber kick, and modelled kit row struck on all its
 /// pieces with no word said matches release-4 (`13ce40c7`) to the bit or within
 /// `-120 dB`. Also checks a planted `1 / tanh(1)` gain distortion (the exact
 /// `Metal::hit_tuned` regression that inflated plain cymbals by +2.37 dB) fails
@@ -1778,7 +1738,6 @@ fn plain_drums_match_release_4() {
     use crate::instruments::node::kit::{
         DULL_HAT, Drum, Kit, LOW_CLAP, PRESETS as KIT_PRESETS, Stroke,
     };
-    use crate::instruments::node::machine::{Machine, PRESETS as MACHINE_PRESETS, Word};
     use crate::instruments::node::modelled::ModelKit;
 
     const STEP: i64 = 7_200; // 0.15 s per piece
@@ -1978,86 +1937,6 @@ fn plain_drums_match_release_4() {
             ],
         ),
         (
-            "machine",
-            "drum machine",
-            0xe8dc2204ad368df5,
-            3.776980549624e2,
-            [
-                -1.224143676317e0,
-                2.861126808204e-1,
-                -1.789310971355e-1,
-                1.752620643652e0,
-                4.207624045814e-1,
-                -2.496297547224e-1,
-                -5.011277632650e-1,
-                1.797920855999e-1,
-            ],
-        ),
-        (
-            "machine",
-            "tabla",
-            0x985c959b9fb77e2b,
-            3.061600275416e2,
-            [
-                1.419349473880e-1,
-                3.817282101938e-1,
-                -6.281675024814e-1,
-                -4.005486672286e-1,
-                -5.841037431720e-1,
-                1.276168340822e0,
-                -2.882934609695e-1,
-                5.537256864191e-1,
-            ],
-        ),
-        (
-            "machine",
-            "darbuka",
-            0xb9f70e9206d74c3d,
-            9.058165773244e1,
-            [
-                3.337973547773e-1,
-                4.995835095207e-1,
-                -2.335136766773e-1,
-                2.687252496494e-1,
-                2.545477320640e-1,
-                2.593941791090e-1,
-                -2.002694025230e-1,
-                -5.469029922834e-1,
-            ],
-        ),
-        (
-            "machine",
-            "bodhran",
-            0x8d3e34f5db2b3aa7,
-            9.583757538680e1,
-            [
-                6.524478035505e-2,
-                4.499081275517e-1,
-                5.804368324182e-2,
-                1.044731309960e-1,
-                7.212992086604e-2,
-                -2.793581739665e-1,
-                6.265471049854e-2,
-                -1.587227800950e-1,
-            ],
-        ),
-        (
-            "machine",
-            "kendhang",
-            0xdae616ff5e3f1643,
-            1.082022179381e2,
-            [
-                2.459132876029e-1,
-                5.929430256516e-2,
-                -1.647570665374e-1,
-                -1.804124088704e-1,
-                -7.259045090404e-2,
-                7.238973560065e-1,
-                -6.950113493734e-2,
-                -2.101129692171e-2,
-            ],
-        ),
-        (
             "gabber",
             "gabber kick",
             0xabaf2f1786c01c41,
@@ -2185,68 +2064,12 @@ fn plain_drums_match_release_4() {
                 2.523460996095e-1,
             ],
         ),
-        (
-            "modelkit",
-            "deep kit",
-            0xcf0bcdfd05ca7a64,
-            1.659468617429e2,
-            [
-                3.716023705482e-1,
-                -9.442687503534e-3,
-                -1.820862242259e-1,
-                -5.705920846011e-1,
-                -1.264900003891e-1,
-                4.472280355720e-2,
-                -5.544338056527e-2,
-                -4.895211510103e-3,
-            ],
-        ),
-        (
-            "modelkit",
-            "snap kit",
-            0xa6741a8d0e505748,
-            1.144792037982e2,
-            [
-                7.662476175530e-2,
-                9.593023271313e-3,
-                1.220307241280e-1,
-                -9.092723485027e-2,
-                -6.866682932083e-3,
-                -3.081023652919e-1,
-                -3.624053114004e-1,
-                3.425536526264e-2,
-            ],
-        ),
-        (
-            "modelkit",
-            "break kit",
-            0xf7106f837f2d6dc8,
-            1.131631327337e2,
-            [
-                -3.501986460454e-2,
-                3.748420940137e-1,
-                5.420187330189e-2,
-                -4.861565758432e-2,
-                -1.241760954654e-1,
-                1.581525585271e-1,
-                -6.519195637945e-2,
-                7.975481028289e-3,
-            ],
-        ),
     ];
 
     let mut actual: Vec<(&str, &str, Vec<f32>)> = Vec::new();
     let kit_hits: Vec<Stroke> = Drum::ALL.iter().map(|&d| Stroke::of(d)).collect();
     for preset in KIT_PRESETS.iter().copied().chain([LOW_CLAP, DULL_HAT]) {
         actual.push(("kit", preset.name, render_all(Kit::new(preset), &kit_hits)));
-    }
-    for preset in MACHINE_PRESETS.iter().copied() {
-        let hits: Vec<Word> = preset.words.iter().filter_map(|w| Word::named(w)).collect();
-        actual.push((
-            "machine",
-            preset.name,
-            render_all(Machine::new(preset), &hits),
-        ));
     }
     let gab_hits = [Boom { pitch: 36.0 }, Boom { pitch: 43.0 }];
     for preset in GABBER_PRESETS.iter().copied() {
@@ -2256,15 +2079,13 @@ fn plain_drums_match_release_4() {
             render_all(Gabber::new(preset), &gab_hits),
         ));
     }
-    for name in ["drum kit", "deep kit", "snap kit", "break kit"] {
-        let mk = ModelKit::named(name).expect("model kit");
-        let hits: Vec<_> = mk
-            .pieces()
-            .into_iter()
-            .filter_map(|p| mk.piece(p))
-            .collect();
-        actual.push(("modelkit", name, render_all(mk, &hits)));
-    }
+    let mk = ModelKit::named("drum kit").expect("model kit");
+    let hits: Vec<_> = mk
+        .pieces()
+        .into_iter()
+        .filter_map(|p| mk.piece(p))
+        .collect();
+    actual.push(("modelkit", mk.name, render_all(mk, &hits)));
 
     assert_eq!(actual.len(), R4.len(), "row count changed vs release-4");
     let mut drifted = Vec::new();

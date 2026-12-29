@@ -8,8 +8,13 @@
 (op loud (n 'm) here (eval m (under here (loud (+ n (the loud here))))))
 (op dark (n 'm) here (eval m (under here (dark n))))
 (op moving (n 'm) here (eval m (under here (moving n))))
-; Heard from another room.
-(op far ('m) here
+; Heard from another room: whoever has a tune is as strong there as here, or it is lost;
+; everyone else is softer.
+(op far ('m) here (eval (if (has-a-tune (the who here)) '(loud 4 (faint ,m)) '(faint ,m)) here))
+; The players of a band who have its tunes, by their names.
+(op has-a-tune (who) here (+ (is who 'lead) (is who 'upper) (is who 'second) (is who 'horn) (is who 'bow)))
+; Heard from another room, and softer, whoever it is.
+(op faint ('m) here
   (eval m (under here (loud (- (the loud here) 4)) (room (+ (the room here) 10)) (echo (+ (the echo here) 8)) (dark 0.35))))
 ; From nothing (0) to right here (1): the less, the cooler and darker.
 (op nearer (x 'm) here

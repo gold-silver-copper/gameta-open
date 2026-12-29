@@ -620,6 +620,10 @@ impl<F: Family> Node for Voices<F> {
             let mut sum = [[0.0f32; Q]; 2];
             let mut busy = [false; Q];
             for s in &mut self.slots {
+                // (Nothing wakes a free voice before the next event.)
+                if s.free() {
+                    continue;
+                }
                 let reads = match (s.owner, s.held) {
                     (Some(occ), true) => Some(Reads::of::<F>(cx, occ, own, extras)),
                     _ => None,

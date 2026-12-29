@@ -97,7 +97,7 @@ effect!(
 effect!(
     /// Stereo width over a crossover.
     pub Width = dsp::Width, Mix, dsp::Width::new;
-    WIDTH: Ratio, CROSSOVER: Hz, WIDEN: Ratio, LOW: Ratio
+    WIDTH: Ratio, CROSSOVER: Hz, LOW: Ratio
 );
 effect!(
     /// A stereo compressor, keyable.

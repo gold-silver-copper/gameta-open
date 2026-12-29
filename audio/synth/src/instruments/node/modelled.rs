@@ -3,8 +3,7 @@
 //! a string, a filtered noise, a tone, a plate), each started on a voice
 //! of the node's pool after its own delay. A drum's strokes damp what they
 //! should (a closed hat the open one, a kick the kick before it, a tom the
-//! same tom), a cymbal is one plate however often it is struck, and a kit
-//! is printed through its glue (room, compressor, tape).
+//! same tom), and a cymbal is one plate however often it is struck.
 //!
 //! - [`Modelled`]: the pitched ones (the tumbao bass, the sitar, the
 //!   tanpura, the synths, the timpani), hit by a [`Sounded`]: a pitch and
@@ -37,7 +36,7 @@ use super::trims::PieceTrims;
 use super::voices::Tilt;
 use super::{Listed, Outs};
 use crate::instruments::Model;
-use crate::instruments::modelled::{self, Choke, Drums, Glued, Strike as _};
+use crate::instruments::modelled::{self, Choke, Drums, Strike as _};
 use crate::instruments::synth::{Tone, Voice as Sounding, Wave};
 use crate::song::{
     Activity, Class, Db, HitRef, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape,
@@ -100,8 +99,6 @@ impl Modelled {
 pub fn name_of(model: Model) -> &'static str {
     match model {
         Model::Bass => "tumbao bass",
-        Model::Tabla => "struck tabla",
-        Model::Darbuka => "struck darbuka",
         Model::Sub => "struck sub",
         Model::Reese => "struck reese",
         Model::Acid => "struck acid",
@@ -223,7 +220,7 @@ crate::song::kind!(Modelled {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |m, prep| Parts::new(m.model, None, (m.seed, PieceTrims::NONE), prep),
+    make: |m, prep| Parts::new(m.model, (m.seed, PieceTrims::NONE), prep),
     playable: |h| h.pitch.is_finite() && (0.0..=127.0).contains(&h.pitch),
     plays: |m, h| {
         let (lo, hi) = range(m.model);
@@ -237,7 +234,6 @@ crate::song::kind!(Modelled {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ModelKit {
     pub model: Model,
-    pub drums: Option<Drums>,
     pub name: &'static str,
     pub says: &'static str,
     pub seed: u32,
@@ -245,29 +241,11 @@ pub struct ModelKit {
     pub trims: PieceTrims,
 }
 
-/// The kits that are "drum kit" with other drums: their names, their
-/// drums and what they are.
-pub const KITS: [(&str, &str); 3] = [
-    (
-        "deep kit",
-        "bigger drums tuned down: a booming kick, dark long cymbals",
-    ),
-    (
-        "snap kit",
-        "small tight drums: clicky kick, cracking snare, fast cymbals",
-    ),
-    (
-        "break kit",
-        "tight dry funk break: bright snare crack, short kick, ride",
-    ),
-];
-
 impl ModelKit {
     /// The modelled drum `model` (unpitched) as it is listed.
     pub fn new(model: Model) -> ModelKit {
         ModelKit {
             model,
-            drums: None,
             name: name_of(model),
             says: model.says(),
             seed: 0xD7_0E,
@@ -286,22 +264,10 @@ impl ModelKit {
         })
     }
 
-    /// Every row: each unpitched model, then "drum kit"'s other kits.
+    /// Every row: each unpitched model.
     pub fn all() -> Vec<ModelKit> {
-        let models = Model::ALL
-            .iter()
-            .filter(|m| !m.pitched())
-            .map(|m| ModelKit::new(*m));
-        let kits = KITS
-            .iter()
-            .zip(Drums::KITS)
-            .map(|((name, says), (_, drums))| ModelKit {
-                drums: Some(drums),
-                name,
-                says,
-                ..ModelKit::new(Model::Kit)
-            });
-        models.chain(kits).collect()
+        let drums = Model::ALL.iter().filter(|m| !m.pitched());
+        drums.map(|m| ModelKit::new(*m)).collect()
     }
 
     pub fn named(name: &str) -> Option<ModelKit> {
@@ -360,7 +326,7 @@ crate::song::kind!(ModelKit {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |k, prep| Parts::new(k.model, k.drums, (k.seed, k.trims), prep),
+    make: |k, prep| Parts::new(k.model, (k.seed, k.trims), prep),
     playable: |p| p.tune.is_finite() && p.tune.abs() <= 24.0,
     plays: |k, p| usize::from(p.piece) < k.count(),
 });
@@ -433,10 +399,7 @@ impl Listed for ModelKit {
     }
 
     fn shape_name(&self) -> &'static str {
-        match glue(self.model, self.drums) {
-            Some(_) => "parts: a stroke's parts on the pool's quietest voices, a kit's glue after",
-            None => "parts: a stroke's parts on the pool's quietest voices",
-        }
+        "parts: a stroke's parts on the pool's quietest voices"
     }
 }
 
@@ -582,7 +545,6 @@ fn note_value(cx: &Run<'_>, occ: Occurrence, i: u16, at: usize) -> f32 {
 /// The node of the parts shape.
 pub struct Parts {
     model: Model,
-    drums: Option<Drums>,
     /// Whether its notes hold (a pad, a drone, a held synth: gated by their
     /// `Off`), and where its per-note ports are.
     holds: bool,
@@ -596,10 +558,6 @@ pub struct Parts {
     /// one's voices.
     rolls: Vec<Option<Roll>>,
     roll_slots: Vec<Slot>,
-    glue: Option<(Glued, Glued)>,
-    /// Frames the glue has heard exact silence for (it is hushed at
-    /// [`HUSH_AFTER`]).
-    unheard: u32,
     rng: Rng,
     rng_made: Rng,
     clock: u64,
@@ -628,10 +586,7 @@ fn holds(model: Model) -> bool {
 
 /// The most parts a stroke of `model` makes (a strum, a flam, a chord), by
 /// striking each of its strokes once, as long as a note can be.
-fn most_parts(model: Model, drums: bool) -> usize {
-    if drums {
-        return 1;
-    }
+fn most_parts(model: Model) -> usize {
     let mut most = 1;
     let mut rng = Rng::new(1);
     for stroke in 0..model.stroke_count().max(1) {
@@ -648,26 +603,12 @@ fn most_parts(model: Model, drums: bool) -> usize {
     most.min(MOST_PARTS)
 }
 
-/// The glue a kit of `model` with `drums` is heard through, if any (a "drum
-/// kit" with none said is the studio's).
-fn glue(model: Model, drums: Option<Drums>) -> Option<modelled::Glue> {
-    drums
-        .or((model == Model::Kit).then_some(Drums::STUDIO))
-        .and_then(|d| d.glue)
-}
-
 impl Parts {
-    pub fn new(
-        model: Model,
-        drums: Option<Drums>,
-        (seed, trims): (u32, PieceTrims),
-        prep: Prepare,
-    ) -> Parts {
+    pub fn new(model: Model, (seed, trims): (u32, PieceTrims), prep: Prepare) -> Parts {
         let rate = dsp::rate(prep.rate as f32);
         let notes = prep.pool.max(1);
         let pitched = model.pitched();
-        let kit = drums.is_some() || model == Model::Kit;
-        let n = notes * most_parts(model, kit);
+        let n = notes * most_parts(model);
         let slots = (0..n as u32)
             .map(|i| Slot::new(rate, seed ^ (i * 977 + 1), seed))
             .collect();
@@ -678,7 +619,6 @@ impl Parts {
         let roll_slots = (0..(rolls * ROLL_VOICES) as u32)
             .map(|i| Slot::new(rate, seed ^ (0x5EED_0000 + i * 977 + 1), seed))
             .collect();
-        let glue = glue(model, drums).map(|g| (Glued::new(rate, g), Glued::new(rate, g)));
         let rng = Rng::new(u64::from(seed));
         let own = if pitched {
             Own {
@@ -695,7 +635,6 @@ impl Parts {
         };
         Parts {
             model,
-            drums,
             holds: holds(model),
             own,
             notes,
@@ -703,8 +642,6 @@ impl Parts {
             slots,
             rolls: vec![None; rolls],
             roll_slots,
-            glue,
-            unheard: 0,
             rng,
             rng_made: rng,
             clock: 0,
@@ -792,9 +729,6 @@ impl Parts {
             piece,
         } = aim;
         let model = self.model;
-        if let Some((glue, _)) = &mut self.glue {
-            glue.wake();
-        }
         let vel = if vel.is_finite() {
             vel.clamp(0.0, 1.2)
         } else {
@@ -813,7 +747,7 @@ impl Parts {
         let takes_over = extra.is_none() && model.choke(stroke) == Choke::Mono;
         let made_room = if takes_over { 0 } else { self.make_room() };
         if let Some(which) = extra {
-            let drums = self.drums.unwrap_or(Drums::STUDIO);
+            let drums = Drums::STUDIO;
             let ratio = hz / model.base_hz().max(1.0);
             let (patch, choke) = if which < Drums::MARCH.len() {
                 (Some(drums.march(which, ratio)), 0u8)
@@ -888,21 +822,17 @@ impl Parts {
                 count += 1;
             }
         };
-        // (A kit strikes its drums, "drum kit" the studio's, tuned by the
-        // stroke's and its group's tuning together; any other model makes
-        // its own parts at `hz`.)
-        let drums = self
-            .drums
-            .or((model == Model::Kit).then_some(Drums::STUDIO));
-        match drums {
-            Some(drums) => keep(modelled::Part {
-                patch: drums
+        // (A kit strikes its drums, tuned by the stroke's and its group's tuning together;
+        // any other model makes its own parts at `hz`.)
+        match model {
+            Model::Kit => keep(modelled::Part {
+                patch: Drums::STUDIO
                     .stroke(model.stroke_name(stroke), model.base_hz())
                     .tuned(hz / model.base_hz().max(1.0)),
                 delay: 0.0,
                 gain: vel,
             }),
-            None => {
+            _ => {
                 let mut rng = self.rng;
                 model.strike(hit, &[hz], &mut rng, &mut keep);
                 self.rng = rng;
@@ -1141,26 +1071,8 @@ impl Parts {
             );
         }
         for (k, [l, r]) in acc.iter().take(len).enumerate() {
-            let (l, r) = match &mut self.glue {
-                Some((glue, _)) => {
-                    // (Hushed once nothing has come in for a while: on the
-                    // frame it is so, however the block is cut.)
-                    let silent = *l == 0.0 && *r == 0.0;
-                    self.unheard = if silent {
-                        self.unheard.saturating_add(1)
-                    } else {
-                        0
-                    };
-                    if self.unheard == (HUSH_AFTER * self.rate) as u32 {
-                        glue.hush();
-                    }
-                    glue.run(*l, *r)
-                }
-                None => {
-                    dsp::glide(&mut self.pressed, pressed, ease);
-                    (press(*l, self.pressed), press(*r, self.pressed))
-                }
-            };
+            dsp::glide(&mut self.pressed, pressed, ease);
+            let (l, r) = (press(*l, self.pressed), press(*r, self.pressed));
             self.out.put(0, from + k, l);
             self.out.put(1, from + k, r);
         }
@@ -1247,10 +1159,6 @@ struct Aim {
     piece: usize,
 }
 
-/// Seconds of exact silence into a kit's glue before it is hushed (more
-/// than the longest wait between a stroke's parts).
-const HUSH_AFTER: f32 = 0.25;
-
 /// The most parts one stroke makes (a strum, a chord, a flam).
 const MOST_PARTS: usize = 8;
 
@@ -1259,11 +1167,8 @@ impl Node for Parts {
         for s in self.slots.iter_mut().chain(self.roll_slots.iter_mut()) {
             s.reset();
         }
-        if let Some((glue, made)) = &mut self.glue {
-            glue.restore(made);
-        }
         self.rng = self.rng_made;
-        (self.unheard, self.clock) = (0, 0);
+        self.clock = 0;
         for r in self.rolls.iter_mut() {
             *r = None;
         }
@@ -1353,19 +1258,7 @@ impl Node for Parts {
             .chain(self.roll_slots.iter())
             .all(|s| !s.voice.live)
             && self.rolls.iter().all(Option::is_none);
-        // (Shut, the glue is put back as made, its room's wander with it,
-        // and stays shut: woken, it is as it would be however long it
-        // slept.)
-        let shut = match &mut self.glue {
-            Some((glue, made)) if glue.shut() => {
-                glue.restore(made);
-                glue.close();
-                true
-            }
-            Some(_) => false,
-            None => true,
-        };
-        if silent && shut {
+        if silent {
             Activity::Dormant
         } else {
             Activity::Advance

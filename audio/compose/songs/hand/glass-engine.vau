@@ -9,7 +9,7 @@
 (phrase guests (then (keys (loop (arp 1/2 way))) (upper (loop (free theme))) (held (loop (low way)))))
 (phrase rush (section 8 full 0.75 (over way) (break (loop cuts)) (sub (loop (pulse "X--X------X-----" (roots (low (low (low way))))))) (lead (loop (free theme)))
     (every 4 (rewrite blades turned-round) (rewrite cuts (recut blades)))))
-(phrase air (section 4 still 0.35 (over way) (held (loop way)) (lead (loop (far (free theme))))))
+(phrase air (section 4 still 0.35 (over way) (held (loop way)) (lead (loop (faint (free theme))))))
 (song glass-engine
   (bpm 172) (key f# minor) (seed 80110) (hall 2.4 1.1) (press 3 0.4) (world (varied 0.7) (loose 0.3) (moving 0.4))
   (players (break tight-kit (level 7) (room -18) (tape 160 0.35)) (sub long-808 (level 5)) (keys clean-keys (level 0) (pan -0.18) (room -10))
