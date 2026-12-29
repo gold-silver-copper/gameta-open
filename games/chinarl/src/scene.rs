@@ -577,6 +577,7 @@ fn name(paint: &mut Painter, alpha: f32) {
             style,
         );
     }
+    paint.words([64.0, SIZE[1] - 48.0], 24.0, look.en, look.words.ink, alpha);
 }
 
 type Card = Option<(char, Noun, bool, f32)>;

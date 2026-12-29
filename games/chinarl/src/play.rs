@@ -91,6 +91,9 @@ impl Game for Play {
             self.look = (self.look + 1) % LOOKS.len();
             self.glyphs.clear();
         }
+        if let Some(look) = LOOKS.get(self.look) {
+            ctx.set_title(&format!("ChinaRL · {} {}", look.zh, look.en));
+        }
         for (keys, (dx, dy)) in WAYS {
             let tapped = keys.iter().any(|k| input.key_pressed(*k));
             let held = keys.iter().any(|k| input.key(*k)) && self.now >= self.next;
