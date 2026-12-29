@@ -55,6 +55,7 @@
 //! (it has no oscillator under the hearing range: every movement is a
 //! note's or a port's).
 
+use crate::anew::Anew;
 use crate::combine::Oversampled;
 use crate::filter::{OnePole, Svf};
 use crate::noise::White;
@@ -298,7 +299,7 @@ pub const BODY: f32 = 600.0;
 
 /// The wobble's drive at four times the rate: a soft clip crossfaded with a
 /// wavefolder by `FOLD`.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Shaper {
     fold: f32,
 }
@@ -550,6 +551,8 @@ pub struct Wobble {
     driven: f32,
     push: f32,
     gain: f32,
+    /// What the pitch offset comes to.
+    bent: Anew,
     /// The mouth as last heard, what is added to it while a change of its
     /// driver is crossfaded (falling to nothing), and whether one is asked.
     mouth: f32,
@@ -565,7 +568,63 @@ pub struct Wobble {
     cutoff_log: (f32, f32),
     formants_log: [(f32, f32); 2],
     after_log: (f32, f32),
+    /// How much of its sub is its own to play ([`Wobble::share`]).
+    under: f32,
 }
+
+crate::restore_copy!(Patch, Mouth, Shaper);
+crate::restore_fields!(Chain {
+    saws,
+    carrier,
+    modulator,
+    fed,
+    noise,
+    hiss,
+    low,
+    over,
+    chest,
+    formants,
+    after,
+    floor
+});
+
+crate::restore_fields!(Wobble {
+    rate,
+    patch,
+    chains,
+    wide,
+    sub,
+    hz,
+    base,
+    to,
+    glide,
+    glide_left,
+    gesture,
+    how,
+    far,
+    at,
+    len,
+    mouth_len,
+    held,
+    level,
+    release,
+    driven,
+    push,
+    gain,
+    bent,
+    mouth,
+    handed,
+    handing,
+    lift,
+    octave_scale,
+    unison,
+    apart,
+    handoff_fall,
+    cutoff_log,
+    formants_log,
+    after_log,
+    under,
+});
 
 /// Frames a note let go of before its attack has spoken still sound, so a
 /// note of one frame is heard: three of its level's time constants.
@@ -596,6 +655,7 @@ impl Wobble {
             driven: 0.0,
             push: 1.0,
             gain: 1.0,
+            bent: Anew::default(),
             mouth: 0.0,
             handed: 0.0,
             handing: false,
@@ -607,6 +667,7 @@ impl Wobble {
             cutoff_log: (1.0, 0.0),
             formants_log: [(1.0, 0.0); 2],
             after_log: (1.0, 0.0),
+            under: 1.0,
         };
         made.tune();
         made
@@ -623,7 +684,8 @@ impl Wobble {
             0.0
         };
         self.push = if pitch.is_finite() {
-            2f32.powf(pitch.clamp(-24.0, 24.0) / 12.0)
+            let ratio = |semitones: f32| 2f32.powf(semitones / 12.0);
+            self.bent.of(pitch.clamp(-24.0, 24.0), ratio)
         } else {
             1.0
         };
@@ -694,6 +756,12 @@ impl Wobble {
         (self.driven, self.push, self.gain) = (0.0, 1.0, 1.0);
         (self.mouth, self.handed, self.handing) = (0.0, 0.0, false);
         self.lift = Smoother::new(rate, FOLLOW, 1.0);
+        self.under = 1.0;
+    }
+
+    /// It plays so much of its sub (1: all of it), where another plays the rest.
+    pub fn share(&mut self, of: f32) {
+        self.under = of;
     }
 
     pub fn patch(&self) -> &Patch {
@@ -876,7 +944,8 @@ impl Wobble {
         // The sub, the same in both channels.
         self.sub.advance(self.rate, note);
         let turns = self.sub.turns();
-        let sub = 0.35 * p.sub * (sin_turns(turns) + p.warmth * sin_turns(2.0 * turns));
+        let sub =
+            0.35 * p.sub * (sin_turns(turns) + p.warmth * sin_turns(2.0 * turns)) * self.under;
         let level = level * self.gain * p.level;
         // (The open mouth's lift smoothed: a mouth that steps does not step
         // the level with it.)

@@ -7,7 +7,7 @@ use super::*;
 use crate::instruments::storm::{GROUPS, Group};
 use crate::mixer::{Host, Render, render};
 use crate::song::{
-    Activity, Beat, Context, Curve, EngineFrame, Event, HitRef, Kind, NodeId, NodeRef, Note,
+    Activity, Beat, Context, Curve, EngineFrame, Event, HitRef, Kind, Looks, NodeId, NodeRef, Note,
     NoteId, Occurrence, PortSpec, Prepare, Q, Run, Song, SongBuilder, SongFrame, Tempo, TempoMap,
     Value, What,
 };
@@ -365,6 +365,7 @@ impl<K: Kind> Bench<K> {
             dormant: 0,
             asleep: false,
         };
+        let looks = Looks::default();
         let mut asleep = false;
         let mut t = 0u64;
         while (t as usize) < frames {
@@ -406,7 +407,17 @@ impl<K: Kind> Bench<K> {
                     now: t,
                     frames: n,
                 };
-                let mut run = Run::new(EngineFrame(t), 0, n, &events, &[], &mut bufs, outs, &look);
+                let mut run = Run::new(
+                    EngineFrame(t),
+                    0,
+                    n,
+                    &events,
+                    &[],
+                    &mut bufs,
+                    outs,
+                    &look,
+                    &looks,
+                );
                 let activity = node.run(&mut run);
                 heard.steals += run.steals();
                 asleep = activity == Activity::Dormant;
@@ -1053,11 +1064,7 @@ fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
         });
         play(&song, RATE as usize)
     };
-    assert_same(
-        &with(Some([0.0, 1.0, 0.0, 0.0])),
-        &with(None),
-        "defaults",
-    );
+    assert_same(&with(Some([0.0, 1.0, 0.0, 0.0])), &with(None), "defaults");
     for p in [
         [-1.0, 0.1, -24.0, -60.0],
         [1.0, 4.0, 24.0, 12.0],
@@ -1449,11 +1456,7 @@ fn every_preset_plays_every_hit_finite_and_bounded() {
     // (Every touch there is: a new one is a compile error here until
     // listed.)
     let every = |t: Touch| match t {
-        Touch::Picked
-        | Touch::Harmonic
-        | Touch::Up
-        | Touch::Tremolo
-        | Touch::Muted => t,
+        Touch::Picked | Touch::Harmonic | Touch::Up | Touch::Tremolo | Touch::Muted => t,
     };
     let touches = [
         Touch::Picked,
@@ -1957,7 +1960,10 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         ] {
             let node = hear(recipe, Pick::at(40.0));
             let mut direct = dsp::Guitar::for_node(RATE as f32, preset.patch, lowest, 0x5EED, 4);
-            let mut amps = preset.patch.voicing.map(|v| [(); 2].map(|_| dsp::guitar::rig(RATE as f32, v)));
+            let mut amps = preset
+                .patch
+                .voicing
+                .map(|v| [(); 2].map(|_| dsp::guitar::rig(RATE as f32, v)));
             direct.start(1, Touch::Picked, (dsp::hz(40.0), 1.0), 9_000, false, 0);
             let mut out = Vec::new();
             for i in 0..RATE as usize / 2 {

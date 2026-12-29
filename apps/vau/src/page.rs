@@ -300,6 +300,8 @@ pub struct Section {
     pub to: f64,
     pub name: &'static str,
     pub role: compose::pattern::score::Role,
+    /// How loud it is reckoned to be (LUFS).
+    pub loud: f32,
 }
 
 /// A song's page and its timings: what the screen draws. All bar positions
@@ -423,7 +425,39 @@ impl radio::Sheet for Page {
     fn bars(&self) -> f64 {
         self.bars
     }
+
+    /// Up to [`MOST_LIFTED`], as far as it falls by more than [`FALLS`]; and after
+    /// [`AWAY`], or by its first loud section, it is as it is.
+    fn lifted(&self, last: &Page, bar: f64) -> Option<(f32, f64)> {
+        let loud = self
+            .sections
+            .iter()
+            .map(|s| s.loud)
+            .fold(f32::MIN, f32::max);
+        let first = self.sections.iter().find(|s| s.loud > loud - NEARLY)?;
+        let was = last
+            .sections
+            .iter()
+            .find(|s| (s.from..s.to).contains(&bar))?;
+        let falls = was.loud - self.sections.first()?.loud;
+        let lift = (falls - FALLS).clamp(0.0, MOST_LIFTED);
+        let bar = radio::Sheet::frames_per_bar(self) / f64::from(compose::pattern::lower::RATE);
+        let until = first.from.min(AWAY / bar);
+        (falls.is_finite() && lift > 0.0 && until > 0.0).then_some((lift, until))
+    }
 }
+
+/// How far a song can fall from the last into its opening (dB) and nobody reaches for
+/// the volume (a listener: 6 to 7 is natural, 10 is not), and the most that is taken
+/// off a longer fall: the quiet is meant.
+const FALLS: f32 = 7.0;
+const MOST_LIFTED: f32 = 4.0;
+/// Seconds a lift is there for at the most. (Whoever reaches for the volume does so as
+/// the song begins; and of 84 lifts that stayed until the first loud section 60 had to
+/// give way to a peak at once, and were heard to.)
+const AWAY: f64 = 8.0;
+/// A section this near the loudest of its song (dB) is a loud one.
+const NEARLY: f32 = 3.0;
 
 /// The ink of player `who`, a new one if it is new.
 fn ink(players: &mut Vec<String>, who: Option<&String>) -> Option<u8> {
@@ -506,12 +540,13 @@ impl Page {
             s.depth = around.map(|l| l.depth).max();
         }
         let chart = &piece.score.chart;
-        let sections = (chart.sections.iter())
-            .map(|s| Section {
+        let sections = (chart.sections.iter().zip(&piece.score.loud))
+            .map(|(s, loud)| Section {
                 from: s.span.from().to_f64() / meter,
                 to: s.span.to().to_f64() / meter,
                 name: s.name,
                 role: s.role,
+                loud: *loud,
             })
             .collect();
         let chords = song_chords(&piece.chords, meter);

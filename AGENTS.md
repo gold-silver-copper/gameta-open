@@ -11,7 +11,7 @@
   3. Let `.github/workflows/ci.yml` compile, lint, and test on GitHub runners (powered by `mold` + `cargo-nextest` + zero-ANSI logs):
      - **`Plan CI Scope`** detects changed paths on the PR so only affected shards run (e.g. `gunfight-sim` + `gunfight-app` in parallel, `cathedra-1/2`, `universe-1/2/3`), while **`Workspace Rules`** (~40s) and **`Workspace Clippy (-D warnings)`** (~1m15s warm) verify all 85 workspace crates.
      - **`concurrency: cancel-in-progress: true`** cancels superseded runs on new pushes, and **`cache-on-failure: true`** preserves dependency caches across WIP fix pushes.
-     - Pushes to `main` (and `gh workflow run ci.yml -f shards=all`) run all 16 balanced shards across all 85 crates.
+     - Pull requests and pushes to `main` are asked the quick laws of what they touch (`profile.quick` in `.config/nextest.toml`). **Before every release, ask all of them on its exact commit:** `gh workflow run ci.yml --ref <branch> -f shards=all`.
   4. **Fast targeted remote iteration (`remote.yml`):** When iterating on a specific crate or test without waiting on full PR shards, dispatch `.github/workflows/remote.yml` on your branch:
      - Single test / integration suite (~45–90s warm):
        `gh workflow run remote.yml --ref <branch> -f mode=test -f packages=gunfight -f filter='binary(acceptance)'`

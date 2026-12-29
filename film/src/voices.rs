@@ -1,9 +1,121 @@
-//! Voices of the film's own, played by gameta's sequencer beside its
-//! instruments: a chip pulse lead, a dubstep wub, and a noise sweep for
-//! risers and impacts. Each is an [`synth::instruments::Voice`].
+//! Voices of the films' own, played beside the catalogue's instruments: a chip pulse
+//! lead, a dubstep wub, basses, a snare, a supersaw, and a noise sweep for risers and
+//! impacts. Each is a [`Voice`], and sits on a sheet as an [`Own`].
 
 use dsp::{Crush, FmPair, Formant, Osc, Part, Reverb, SR, Svf, Wave, White};
-use synth::score::{Sound, Voice};
+use std::sync::Arc;
+use synth::instruments::node::catalogue::write;
+use synth::sheet::{Note, Plays, Sound, Who};
+use synth::song::{Activity, Kind, Node, Pair, PortSpec, Prepare, Q, Run, Shape, SongBuilder, What};
+
+/// One player, one note at a time or as many as it keeps itself.
+pub trait Voice: Send {
+    /// Starts `sound` at `loud` (0..1), lasting `frames` samples.
+    fn strike(&mut self, sound: Sound, loud: f32, frames: u64);
+    /// Adds its next interleaved stereo samples into `out`.
+    fn render(&mut self, out: &mut [f32]);
+    /// Silences it at once.
+    fn hush(&mut self);
+    /// Whether its notes are there for as long as they are written: one that is jumped
+    /// into goes on, where a struck one is left out.
+    fn holds(&self) -> bool {
+        false
+    }
+}
+
+type Make = dyn Fn() -> Box<dyn Voice> + Send + Sync;
+
+/// A [`Voice`] as a player on a sheet. Two are the same player if they are called the
+/// same: `name` says all that makes one of them another.
+#[derive(Clone)]
+pub struct Own {
+    name: String,
+    make: Arc<Make>,
+}
+
+impl Own {
+    /// Who sits in a seat: the voice `make` makes, called `name`.
+    pub fn seat<V: Voice + 'static>(name: String, make: impl Fn() -> V + Send + Sync + 'static) -> Who {
+        Who::Own(Arc::new(Own { name, make: Arc::new(move || Box::new(make())) }))
+    }
+}
+
+impl PartialEq for Own {
+    fn eq(&self, other: &Own) -> bool {
+        self.name == other.name
+    }
+}
+
+impl std::fmt::Debug for Own {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.name)
+    }
+}
+
+impl Plays for Own {
+    fn play(&self, s: &mut SongBuilder, notes: &[Note]) -> Result<Vec<Pair>, String> {
+        let n = s.add(self.clone());
+        write(s, n, (&self.name, (self.make)().holds()), notes, Some)?;
+        Ok(vec![n.pair()])
+    }
+}
+
+impl Kind for Own {
+    type Hit = Sound;
+    const PORTS: &'static [PortSpec] = &[];
+    const MODS: &'static [synth::song::ModSpec] = &[];
+
+    fn shape(&self) -> Shape {
+        Shape { audio_out: 2, tail: 6 * 96_000, fixed_pool: 1, ..Shape::default() }
+    }
+
+    fn make(&self, _: Prepare) -> Box<dyn Node> {
+        Box::new(Playing { voice: (self.make)(), buf: [0.0; 2 * Q] })
+    }
+
+    fn playable(hit: &Sound) -> bool {
+        !matches!(hit, Sound::Pitch(p) if !p.is_finite())
+    }
+}
+
+struct Playing {
+    voice: Box<dyn Voice>,
+    buf: [f32; 2 * Q],
+}
+
+impl Node for Playing {
+    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+        let n = cx.frames().min(Q);
+        let Some(buf) = self.buf.get_mut(..2 * n) else { return Activity::Advance };
+        buf.fill(0.0);
+        // (Each note on its own frame. A voice counts its notes' lengths itself.)
+        let mut rest = buf;
+        let mut at = 0;
+        for e in cx.events() {
+            if let What::On { hit, velocity, elapsed, span } = e.what
+                && let Some(sound) = cx.hit::<Sound>(hit)
+            {
+                let to = (e.at as usize).clamp(at, n);
+                let (now, after) = std::mem::take(&mut rest).split_at_mut(2 * (to - at));
+                self.voice.render(now);
+                (rest, at) = (after, to);
+                self.voice.strike(*sound, velocity, span.saturating_sub(elapsed).max(1));
+            }
+        }
+        self.voice.render(rest);
+        for side in 0..2 {
+            let buf = self.buf.iter().skip(side).step_by(2);
+            for (o, x) in cx.output(side).iter_mut().zip(buf) {
+                *o = *x;
+            }
+        }
+        Activity::Advance
+    }
+
+    fn reset(&mut self) {
+        self.voice.hush();
+    }
+}
 
 /// A chip voice: a pulse wave with its width swept, a glide between
 /// notes, vibrato that comes in on a held note; crushed to 6 bits at 11

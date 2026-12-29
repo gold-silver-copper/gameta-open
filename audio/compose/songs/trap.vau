@@ -134,6 +134,12 @@
 (op ends-long () here 0)
 ; How far the 808 and what growls over it stand back for the drums (dB).
 (op sub-by () here 0)
+; Who holds the chords, how far over the others' he is (dB), from where up he is heard
+; (Hz), and what else is said of him.
+(op the-pad () here (whoever 'pad (reaching 46 75) (singers 1/9)))
+(op pad-by () here 0)
+(op pad-cut () here 400)
+(op pad-so () here '(l))
 ; How loud the tune is.
 (op sings-at () here (between 3 5))
 ; ---- The band ----
@@ -161,7 +167,7 @@
       (room ,(+ wet (between -10 -5))) (echo ,(+ wet (between -20 -13))))
     (other ,others (cut 300) (level (+ ,(between 0 2) (hit-by kick 0 -6 1/6))) (pan ,(pick 0.10 -0.10 0.08 -0.08))
       (room ,(+ wet (between -10 -5))) (echo ,(+ wet (between -20 -14))))
-    (held ,@(a-bed-of (hired 'bowed) (whoever 'pad (reaching 46 75) (singers 1/9))) (cut 400) (level (+ ,(between -5 -2) (hit-by kick 0 -6 1/6))) (room ,(+ wet (between -7 -3))))
+    (held ,@(a-bed-of (hired 'bowed) (the-pad)) ,@(pad-so) (cut ,(pad-cut)) (level (+ ,(+ (pad-by) (between -5 -2)) (hit-by kick 0 -6 1/6))) (room ,(+ wet (between -7 -3))))
     (keys ,at-keys (cut 400) (hands block) (level (+ ,(between -4 -1) (hit-by kick 0 -6 1/6))) (pan ,(pick -0.10 0.10 -0.08 0.08)) (room ,(+ wet (between -10 -6))))
     (toll ,(whoever 'bell (reaching 33 43) (likelier gongs)) (level ,(between -1 2)) (room -4))))
 ; Whoever has a bow holds two notes of a chord, a player each: the 808 has the root.

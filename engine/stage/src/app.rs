@@ -370,8 +370,8 @@ impl<D: Demo> Loading<D> {
             let mut demo = D::load()?;
             let scene = demo.scene(&gpu)?;
             let renderer = Renderer::new(&gpu, format, D::LOOK);
-            let mut pump = Pump::new(D::SCORE, spectrum);
-            pump.seek_seconds(play.start);
+            let mut pump = Pump::new(D::SCORE, spectrum)?;
+            pump.seek_seconds(play.start)?;
             eprintln!("{} ready in {:.2}s", D::NAME, t0.elapsed().as_secs_f32());
             Ok((demo, scene, renderer, pump))
         });
@@ -578,7 +578,7 @@ impl<D: Demo> Playing<D> {
         );
     }
 
-    fn advance(&mut self, cx: &Ctx) {
+    fn advance(&mut self, cx: &mut Ctx) {
         let now = Instant::now();
         let dt = now.duration_since(self.last).as_secs_f64().min(0.25);
         self.last = now;
