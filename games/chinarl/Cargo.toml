@@ -1,0 +1,17 @@
+[package]
+name = "chinarl"
+description = "A roguelike whose every tile, creature and drop of rain is the Chinese character for it: a turn-based world, bilingual sentences made from one meaning, and art directions as data (a typeface, a palette and a shader)."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+parley.workspace = true
+bytemuck.workspace = true
+english.workspace = true
+gpu.workspace = true
+seed.workspace = true
+swash.workspace = true
+window.workspace = true
+
+[lints]
+workspace = true

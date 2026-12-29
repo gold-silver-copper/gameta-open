@@ -93,6 +93,8 @@ cpal = "0.18"
 # Its event types alone, for engine/tui (no terminal is opened): the names ratatui code takes.
 crossterm = { version = "0.29", default-features = false, features = ["events"] }
 dirs = "6"
+# English verbs, nouns and possessives, inflected (chinarl's sentences).
+english = "0.4.0"
 exr = { version = "1.74", default-features = false }
 flate2 = "1"
 foldhash = "0.2"

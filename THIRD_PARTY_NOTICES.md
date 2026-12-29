@@ -11,6 +11,8 @@ Bundled assets, third-party algorithm ports, recorded parser test fixtures, and 
   Includes FM architecture inspired by Dexed / Music Synthesizer for Android, Copyright 2016–2025 Pascal Gauthier and Copyright 2012 Google Inc. (Apache Licence 2.0; full notice retained in source header).
 - **Atkinson Hyperlegible Font (`apps/skywatch/assets/AtkinsonHyperlegible-*.ttf`)**:
   Braille Institute of America, SIL Open Font License 1.1 (`apps/skywatch/assets/OFL.txt`).
+- **Chinese typefaces (`games/chinarl/fonts/*.ttf`)**:
+  Noto Serif SC, Noto Sans SC, LXGW WenKai, Ma Shan Zheng, ZCOOL XiaoWei, ZCOOL QingKe HuangYou and Fusion Pixel, cut down to the game's characters and renamed, SIL Open Font License 1.1 (`games/chinarl/fonts/OFL.txt`).
 
 ## Bundled & Runtime Data Sources
 

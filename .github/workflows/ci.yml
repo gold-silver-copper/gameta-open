@@ -324,7 +324,7 @@ jobs:
             games-b)
               cargo nextest run --profile ci \
                 -p wgsl2rs -p world_cpu -p world_gen \
-                -p wingwild -p fractal-surf
+                -p wingwild -p fractal-surf -p chinarl
               ;;
             demos-skywatch)
               cargo nextest run --profile ci --lib \
