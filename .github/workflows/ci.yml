@@ -350,7 +350,7 @@ jobs:
             demos-skywatch)
               cargo nextest run --lib \
                 -p skyfeeds -p skywatch -p culture -p demos
-              cargo nextest run --bin demos -p demos
+              cargo nextest run --bin demos --test smoke -p demos
               ;;
             apps)
               cargo nextest run \
