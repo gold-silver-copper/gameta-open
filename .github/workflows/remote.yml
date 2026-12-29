@@ -68,6 +68,49 @@ jobs:
           name: tones
           path: out/
           retention-days: 14
+  drum:
+    if: inputs.what == 'drum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold pkg-config libasound2-dev libudev-dev libssl-dev ffmpeg
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The bodhran alone, and louder
+        run: |
+          set -euo pipefail
+          mkdir -p out; cp .github/r10/tones.py /tmp/tones.py
+          row=audio/synth/src/instruments/node/kinds.vau
+          build() { # NAME REF [LEVEL]
+            git checkout -qf "$2"
+            if [ -n "${3:-}" ]; then
+              sed -i "s/(row bodhran (level -1.5))/(row bodhran (level $3))/" "$row"
+              grep -q "(row bodhran (level $3))" "$row"
+            fi
+            cargo build --locked --release -p demos
+            mkdir -p "wav/$1"
+            for d in voyagers knotwork ogham wampum petroglyph galdr rushnyk futhark solstice; do echo $d; done |
+              xargs -P4 -I{} target/release/demos {} --wav "wav/$1/{}.wav"
+          }
+          build r9 "$R9"
+          build drum-only 80428b5c2
+          build r10 65c050bff2f8c876c6aa07346431f0553ab4e6f9
+          build r10-plus3 65c050bff2f8c876c6aa07346431f0553ab4e6f9 1.5
+          build r10-plus5 65c050bff2f8c876c6aa07346431f0553ab4e6f9 3.5
+          for v in drum-only r10 r10-plus3 r10-plus5; do
+            echo "##### $v"; python3 /tmp/tones.py wav/r9 wav/$v; mv out/tones.json out/$v.json
+          done | tee out/drum.txt
+          for d in voyagers knotwork; do for v in r9 r10 r10-plus3 r10-plus5; do ffmpeg -loglevel error -i wav/$v/$d.wav out/$d-$v.flac; done; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drum
+          path: out/
+          retention-days: 14
   browser:
     if: inputs.what == 'all' || inputs.what == 'browser' || inputs.what == 'chrome'
     runs-on: ubuntu-latest
