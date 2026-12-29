@@ -329,7 +329,7 @@ jobs:
             demos-skywatch)
               cargo nextest run --profile ci --lib \
                 -p skyfeeds -p skywatch -p culture -p demos
-              cargo nextest run --profile ci --bin demos -p demos
+              cargo nextest run --profile ci --bin demos --test smoke -p demos
               ;;
             apps)
               cargo nextest run --profile ci \

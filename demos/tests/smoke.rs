@@ -2,8 +2,9 @@
 //! headless, without a GPU error and not black. Each screen is a test of its
 //! own, in a process of its own (`demos smoke NAME`): a screen's GPU memory
 //! is all given back when its process ends, and a screen that fails or takes
-//! too long is named. Needs a Vulkan device (Mesa's software one will do) and,
-//! for the maps, the demos' data, fetched the first time.
+//! too long is named. Needs a Vulkan device (Mesa's software one will do). The
+//! screens that fetch real data the first time (the maps, the sky) are asked
+//! only with `--run-ignored all`: CI does not hang on others' servers.
 
 use std::process::{Command, Output};
 
@@ -20,8 +21,9 @@ fn screen(test: &str) -> String {
 }
 
 macro_rules! screens {
-    ($($name:ident)*) => {
+    ($($(#[$ignored:meta])? $name:ident)*) => {
         $(#[test]
+        $(#[$ignored])?
         fn $name() {
             let name = screen(stringify!($name));
             let out = smoke(&name).unwrap();
@@ -41,18 +43,31 @@ macro_rules! screens {
 }
 
 screens! {
+    #[ignore = "fetches its data"]
     skywatch
+    #[ignore = "fetches its data"]
     meridian
+    #[ignore = "fetches its data"]
     abyss
+    #[ignore = "fetches its data"]
     ephemeris
+    #[ignore = "fetches its data"]
     metropolis
+    #[ignore = "fetches its data"]
     deeptime
+    #[ignore = "fetches its data"]
     inside
+    #[ignore = "fetches its data"]
     live
+    #[ignore = "fetches its data"]
     watershed
+    #[ignore = "fetches its data"]
     voyagers
+    #[ignore = "fetches its data"]
     signal
+    #[ignore = "fetches its data"]
     weather
+    #[ignore = "fetches its data"]
     journey
     pysanka
     rushnyk
@@ -90,5 +105,6 @@ screens! {
     wampum
     formline
     solstice
+    #[ignore = "fetches its data"]
     atlas
 }
