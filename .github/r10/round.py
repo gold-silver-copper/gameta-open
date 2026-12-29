@@ -13,7 +13,7 @@ for build in ("r9", "r10"):
         html = open(page).read()
         at = html.index('<script type="module">')
         shutil.copy(f"{here}/probe.js", f"site/{build}/{package}/probe.js")
-        open(page, "w").write(html[:at] + '<script src="./probe.js"></script>\n' + html[at:])
+        open(page, "w").write(html[:at] + '<style>#game { width: 160px !important; height: 100px !important }</style><script src="./probe.js"></script>\n' + html[at:])
     shutil.copy("web/programs.json", f"site/{build}/programs.json")
 
 

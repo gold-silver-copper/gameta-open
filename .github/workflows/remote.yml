@@ -69,14 +69,14 @@ jobs:
           path: out/
           retention-days: 14
   browser:
-    if: inputs.what == 'all' || inputs.what == 'browser'
+    if: inputs.what == 'all' || inputs.what == 'browser' || inputs.what == 'chrome'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, chrome]
-        plan: [phonk3, cold, next, culture]
+        browser: ${{ fromJSON(inputs.what == 'chrome' && '["chrome"]' || '["firefox","chrome"]') }}
+        plan: ${{ fromJSON(inputs.what == 'chrome' && '["phonk3","next"]' || '["phonk3","cold","next","culture"]') }}
     steps:
       - uses: actions/checkout@v7
       - name: The very builds - release 9 as published, release 10 as checked
