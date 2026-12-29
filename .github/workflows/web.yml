@@ -1,7 +1,7 @@
 name: Web
 
 # The programs that run in a browser (web/programs.json), compiled to
-# WebAssembly; from main, published at https://grift.rs/gameta-open/.
+# WebAssembly; from main, published at https://mogy.la/gameta-open/.
 on:
   pull_request:
   push:
