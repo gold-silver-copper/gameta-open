@@ -16,8 +16,8 @@ const NAMES: &str =
     "https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/constellations.json";
 const MILKY_WAY: &str =
     "https://svs.gsfc.nasa.gov/vis/a000000/a004800/a004851/milkyway_2020_4k.exr";
-const MOON: &str = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/lroc_color_poles_8k.tif";
-const MOON_DEM: &str = "https://svs.gsfc.nasa.gov/vis/a000000/a004700/a004720/ldem_16_uint.tif";
+const MOON: &str = "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_poles_8k.tif";
+const MOON_DEM: &str = "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/ldem_16_uint.tif";
 const JUPITER: &str = "https://assets.science.nasa.gov/content/dam/science/psd/photojournal/pia/pia07/pia07782/PIA07782.jpg";
 const CMB: &str = "https://lambda.gsfc.nasa.gov/data/map/dr5/dfp/ilc/wmap_ilc_9yr_v5.fits";
 
