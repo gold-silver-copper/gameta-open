@@ -628,3 +628,16 @@ mod tests {
         assert!(spectrum.at(40.0).iter().all(|l| *l == 0.0));
     }
 }
+
+#[test]
+fn print_the_notes() {
+    let s = sheet();
+    let (mut sum, mut many) = (0xcbf2_9ce4_8422_2325_u64, 0);
+    for p in &s.players {
+        many += p.notes.len();
+        for b in format!("{} {:?}", p.id, p.notes).bytes() {
+            sum = (sum ^ u64::from(b)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    panic!("SCORE {} {many} notes {sum:016x}", module_path!());
+}
