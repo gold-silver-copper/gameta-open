@@ -5,6 +5,7 @@
 //! Jupiter, and WMAP's map of the cosmic microwave background.
 
 use engine::gfx::f16;
+use engine::geo::sky::bv_to_rgb;
 use engine::data::Cache;
 use std::path::Path;
 
