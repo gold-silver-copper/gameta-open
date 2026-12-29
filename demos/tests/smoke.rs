@@ -5,31 +5,36 @@
 //! too long is named. Needs a Vulkan device (Mesa's software one will do) and,
 //! for the maps, the demos' data, fetched the first time.
 
-use std::process::Command;
+use std::process::{Command, Output};
 
 const DEMOS: &str = env!("CARGO_BIN_EXE_demos");
 
-/// The screen a test is named after renders without a problem.
-fn renders(test: &str) {
-    let name = test.replace('_', "-");
-    let out = Command::new(DEMOS).args(["smoke", &name]).output().unwrap();
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{name} ({}):\n{err}", out.status);
+/// What the launcher answers to `demos smoke NAME`.
+fn smoke(name: &str) -> std::io::Result<Output> {
+    Command::new(DEMOS).args(["smoke", name]).output()
+}
+
+/// The screen a test is named after.
+fn screen(test: &str) -> String {
+    test.replace('_', "-")
 }
 
 macro_rules! screens {
     ($($name:ident)*) => {
         $(#[test]
         fn $name() {
-            renders(stringify!($name));
+            let name = screen(stringify!($name));
+            let out = smoke(&name).unwrap();
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(out.status.success(), "{name} ({}):\n{err}", out.status);
         })*
 
         /// No screen of the launcher is without its test.
         #[test]
         fn every_screen_has_its_test() {
-            let list = Command::new(DEMOS).args(["smoke", "--list"]).output().unwrap();
+            let list = smoke("--list").unwrap();
             let listed = String::from_utf8(list.stdout).unwrap();
-            let tested = [$(stringify!($name)),*].map(|n| n.replace('_', "-"));
+            let tested = [$(stringify!($name)),*].map(screen);
             assert_eq!(listed.lines().collect::<Vec<_>>(), tested);
         }
     };
