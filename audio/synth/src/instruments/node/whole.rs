@@ -18,8 +18,8 @@
 //!   [`SETTLE_FRAMES`], it is put back as made and sleeps till a note or a
 //!   setting (a pedal) wakes it.
 
+use super::Outs;
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
-use super::{Outs, gain};
 use crate::song::{Activity, Db, Node, Occurrence, Port, Ratio, Run, Semitones, What};
 use dsp::Restore;
 
@@ -90,7 +90,7 @@ pub(crate) trait Instrument: Restore + Clone + Send + 'static {
 pub(crate) fn shade<K>(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
     (
         cx.note_value(occ, Port::<K, Semitones>::new(0)).at(at),
-        gain(cx.note_value(occ, Port::<K, Db>::new(1)).at(at)),
+        cx.note_gain(occ, Port::<K, Db>::new(1), at),
         cx.note_value(occ, Port::<K, Ratio>::new(2)).at(at),
     )
 }

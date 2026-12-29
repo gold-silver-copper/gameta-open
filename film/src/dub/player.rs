@@ -9,11 +9,13 @@
 //! thread), hands it to the player, takes the window's [`Control`]s and
 //! answers what is playing ([`Jukebox::snapshot`]).
 
-use super::compose::{self, BANK, BELL, BIG_SNARE, CHORDS, KICK, LEAD, Made, PAD, PLUCK, Plan, Reroll, SNARE, SUB, Seeds};
-use crate::voices::{Riser, Sweep};
+use super::compose::{self, Made, Plan, Reroll, Seeds, stem};
+use crate::voices::{Riser, Sweep, Voice};
 use dsp::{Biquad, Part as DspPart, SR, Svf};
-use synth::score::{Sound, Voice};
 use std::sync::Arc;
+use synth::mixer::{Host, Render as Engine};
+use synth::sheet::{self, STEMS, Sound};
+use synth::song::{EngineFrame, Song, SongFrame};
 
 pub const BANDS: usize = 24;
 pub const WAVE: usize = 128;
@@ -82,15 +84,6 @@ impl Part {
             Part::Melody => Reroll::Melody,
         }
     }
-
-    /// The tracks it is.
-    fn tracks(self) -> std::ops::RangeInclusive<u64> {
-        match self {
-            Part::Bass => BANK..=SUB,
-            Part::Drums => KICK..=compose::FX,
-            Part::Melody => LEAD..=PLUCK,
-        }
-    }
 }
 
 /// What the visuals read each frame: the meters, the song playing's cues
@@ -109,22 +102,141 @@ const SPAN: usize = 64;
 /// Bars a mix lasts.
 const MIX_BARS: f64 = 16.0;
 
+/// The channels a deck's engine puts out: the mix's two, and the stems.
+const CHANNELS: usize = STEMS as usize + stem::ALL;
+
+/// A song's engine, and where in it is heard.
+struct Track {
+    host: Host,
+    engine: Engine,
+    /// The song frame heard next, and between which it goes round.
+    at: u64,
+    round: Option<(u64, u64)>,
+    /// Frames its engine has put out.
+    out: u64,
+    /// Frames from a note's start to its sound.
+    late: u64,
+}
+
+impl Track {
+    /// `song` standing at `beat` of `bpm`: what it puts out next is that beat.
+    fn new(song: &Song, beat: f64, bpm: f32) -> Result<Track, String> {
+        let at = (beat * beat_frames(bpm)).round() as u64;
+        let (host, engine) = sheet::start(song, at)?;
+        let late = song.latency();
+        let round = song.looped().map(|l| (l.start, l.end));
+        let mut track = Track { host, engine, at, round, out: 0, late };
+        track.run_in();
+        Ok(track)
+    }
+
+    /// Runs the engine to where its first note sounds: nothing of that is heard.
+    fn run_in(&mut self) {
+        let mut unheard = [0.0; CHANNELS];
+        for _ in 0..self.late {
+            self.engine.pull(&mut unheard, CHANNELS);
+        }
+        self.out += self.late;
+    }
+
+    /// Moves it to `beat`, while it stands.
+    fn go(&mut self, song: &Song, beat: f64, bpm: f32) -> Result<(), String> {
+        let at = (beat * beat_frames(bpm)).round() as u64;
+        // (From the next whole quantum: what is left of this one is of no use.)
+        while !self.out.is_multiple_of(synth::song::Q as u64) {
+            self.engine.pull(&mut [0.0; CHANNELS], CHANNELS);
+            self.out += 1;
+        }
+        self.host.seek_at(song, EngineFrame(self.out), SongFrame(at)).map_err(|e| format!("{e:?}"))?;
+        self.at = at;
+        self.run_in();
+        Ok(())
+    }
+
+    /// Plays on from `song` at the next bar line that is still to come for the engine;
+    /// gives back how many frames it will have put out by then.
+    fn change(&mut self, song: &Song, bpm: f32) -> Result<u64, String> {
+        let bar = 4.0 * beat_frames(bpm);
+        let line = |k: f64| (k * bar).round() as u64;
+        let mut k = (self.at as f64 / bar).floor() + 1.0;
+        while line(k) < self.at + self.late + 2 * synth::song::Q as u64 {
+            k += 1.0;
+        }
+        let heard = self.out + (line(k) - self.at);
+        self.host.drain();
+        self.host.continue_at(song, EngineFrame(heard - self.late)).map_err(|e| format!("{e:?}"))?;
+        Ok(heard)
+    }
+
+    /// Its next frames into `out`, `CHANNELS` each.
+    fn pull(&mut self, out: &mut [f32]) {
+        let frames = (out.len() / CHANNELS) as u64;
+        self.engine.pull(out, CHANNELS);
+        self.out += frames;
+        self.at += frames;
+        if let Some((from, to)) = self.round
+            && self.at >= to
+        {
+            self.at = from + (self.at - to);
+        }
+    }
+
+    fn beat(&self, bpm: f32) -> f64 {
+        self.at as f64 / beat_frames(bpm)
+    }
+}
+
+/// Frames in a beat at `bpm`.
+fn beat_frames(bpm: f32) -> f64 {
+    60.0 / f64::from(bpm.max(1.0)) * f64::from(SR)
+}
+
 /// A song on the player, and how much of its lows and highs is heard.
-struct Deck {
+pub struct Deck {
     made: Made,
+    song: Track,
+    /// The held build, standing at its start.
+    tension: Track,
+    /// The song with a part made again, from when this many frames are out.
+    changed: Option<(u64, Made)>,
+    /// The drop it stands at, for when a held build is let go.
+    drop: Option<f64>,
+    /// Each stem's level now.
+    stems: [f32; stem::ALL],
     /// Two low-passes a side: the lows, the highs being what is left.
     split: [[Biquad; 2]; 2],
     gains: (f32, f32),
 }
 
 impl Deck {
-    fn new(made: Made) -> Deck {
+    /// `made` ready to play from `beat`.
+    pub fn new(made: Made, beat: f64) -> Result<Deck, String> {
         let lp = Biquad::lowpass(SR, 160.0, std::f32::consts::FRAC_1_SQRT_2);
-        Deck { made, split: [[lp; 2]; 2], gains: (1.0, 1.0) }
+        let song = Track::new(&made.song, beat, made.bpm)?;
+        let tension = Track::new(&made.tension, 0.0, made.bpm)?;
+        Ok(Deck { made, song, tension, changed: None, drop: None, stems: [0.0; stem::ALL], split: [[lp; 2]; 2], gains: (1.0, 1.0) })
     }
 
     fn beat(&self) -> f64 {
-        self.made.seq.beat
+        self.song.beat(self.made.bpm)
+    }
+
+    /// The next frames of its song, or of its held build, mixed into `mix`, its stems
+    /// measured.
+    fn play(&mut self, mix: &mut [f32], wide: &mut [f32], holding: bool) {
+        let track = if holding { &mut self.tension } else { &mut self.song };
+        track.pull(wide);
+        for l in &mut self.stems {
+            *l *= 0.82;
+        }
+        for ([l, r], frame) in mix.as_chunks_mut::<2>().0.iter_mut().zip(wide.as_chunks::<CHANNELS>().0) {
+            let [x, y, stems @ ..] = frame;
+            (*l, *r) = (*x, *y);
+            for (level, s) in self.stems.iter_mut().zip(stems) {
+                // (Both sides are summed on a stem.)
+                *level = level.max(0.5 * s.abs());
+            }
+        }
     }
 }
 
@@ -140,13 +252,14 @@ enum Hold {
     Letting(u64),
 }
 
-/// Frames into the bar at `beat` (of a song at `bpm`), and frames to the
+/// Frames into the bar at frame `at` (of a song at `bpm`), and frames to the
 /// next bar line.
-fn bar_place(beat: f64, bpm: f32) -> (f64, usize) {
-    let spb = 60.0 / f64::from(bpm.max(1.0)) * f64::from(SR);
-    let bar = 4.0 * spb;
-    let into = (beat * spb).rem_euclid(bar);
-    (into, (bar - into).ceil().max(1.0) as usize)
+fn bar_place(at: u64, bpm: f32) -> (f64, usize) {
+    let bar = 4.0 * beat_frames(bpm);
+    let into = (at as f64).rem_euclid(bar);
+    // (A line falls between two frames: the nearer is on it.)
+    let into = if bar - into < 0.5 { 0.0 } else { into };
+    (into, (bar - into).round().max(1.0) as usize)
 }
 
 fn smooth(x: f32) -> f32 {
@@ -164,15 +277,15 @@ pub struct Player {
     a: Deck,
     /// The song being mixed in.
     b: Option<Deck>,
-    /// The next song of the set, made and waiting.
-    pub queued: Option<Made>,
+    /// The next song of the set, standing at its start.
+    pub queued: Option<Deck>,
     /// An endless set (else one song and silence).
     set: bool,
-    jump: Option<Made>,
-    reroll: Option<(Part, Made)>,
+    /// A new song, standing where its beat comes in.
+    jump: Option<Deck>,
     hold: Hold,
     /// What the music thread let go of, for the window to drop.
-    retired: [Option<Made>; 6],
+    retired: [Option<Deck>; 6],
     riser: Riser,
     impact: Sweep,
     /// The held build's rising high-pass.
@@ -180,6 +293,7 @@ pub struct Player {
     gain: f32,
     limiter: dsp::Limiter,
     scratch: [[f32; SPAN * 2]; 3],
+    wide: [f32; SPAN * CHANNELS],
     filters: [Biquad; BANDS],
     levels: [f32; BANDS],
     ring: [f32; WAVE * 8],
@@ -188,7 +302,8 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(made: Made) -> Player {
+    pub fn new(deck: Deck) -> Player {
+        let made = &deck.made;
         let filters = std::array::from_fn(|i| {
             let f = 40.0 * (12_000.0f32 / 40.0).powf(i as f32 / (BANDS - 1) as f32);
             Biquad::bandpass(SR, f, 2.5)
@@ -207,12 +322,11 @@ impl Player {
         };
         let riser = Riser::new(made.root as f32 + 24.0, made.seed as u32 | 1);
         Player {
-            a: Deck::new(made),
+            a: deck,
             b: None,
             queued: None,
             set: true,
             jump: None,
-            reroll: None,
             hold: Hold::Off,
             retired: Default::default(),
             riser,
@@ -225,6 +339,7 @@ impl Player {
                 l
             },
             scratch: [[0.0; SPAN * 2]; 3],
+            wide: [0.0; SPAN * CHANNELS],
             filters,
             levels: [0.0; BANDS],
             ring: [0.0; WAVE * 8],
@@ -234,29 +349,57 @@ impl Player {
     }
 
     /// One song and then silence: no set.
-    pub fn single(made: Made) -> Player {
-        Player { set: false, ..Player::new(made) }
+    pub fn single(mut made: Made) -> Result<Player, String> {
+        let mut song = made.song.edit();
+        song.unloop();
+        made.song = song.build().map_err(|e| format!("{e:?}"))?;
+        Ok(Player { set: false, ..Player::new(Deck::new(made, 0.0)?) })
     }
 
-    /// Mixes `made` in when this song's outro comes.
-    pub fn queue(&mut self, made: Made) {
-        if let Some(old) = self.queued.replace(made) {
+    /// Mixes `next`, which stands at its start, in when this song's outro comes.
+    pub fn queue(&mut self, next: Deck) {
+        if let Some(old) = self.queued.replace(next) {
             self.retire(old);
         }
     }
 
-    /// Plays `made` from the next bar, cutting what plays.
-    pub fn jump(&mut self, made: Made) {
-        if let Some(old) = self.jump.replace(made) {
+    /// Plays `next` from the next bar, cutting what plays.
+    pub fn jump(&mut self, next: Deck) {
+        if let Some(old) = self.jump.replace(next) {
             self.retire(old);
         }
     }
 
-    /// Swaps `part` of the song playing for `made`'s on the next bar.
-    pub fn reroll(&mut self, part: Part, made: Made) {
-        if let Some((_, old)) = self.reroll.replace((part, made)) {
-            self.retire(old);
+    /// Plays the song playing on as `made`, the same with a part made again, from a
+    /// coming bar on: who is the same in both goes on sounding.
+    pub fn reroll(&mut self, made: Made) -> Result<(), String> {
+        let song = made.seeds.song;
+        let deck = match &mut self.b {
+            Some(b) if b.made.seeds.song == song => b,
+            _ if self.a.made.seeds.song == song => &mut self.a,
+            _ => return Ok(()),
+        };
+        let from = deck.song.change(&made.song, made.bpm)?;
+        deck.changed = Some((from, made));
+        Ok(())
+    }
+
+    /// What the window makes ready between two pieces of music: while a build is held,
+    /// the song stands and is moved to the drop that comes when it is let go.
+    pub fn ready(&mut self) -> Result<(), String> {
+        let deck = &mut self.a;
+        if matches!(self.hold, Hold::On(_) | Hold::Letting(_)) && deck.drop.is_none() {
+            let beat = deck.beat() as f32;
+            let drops = deck.made.cues.drops();
+            let to = f64::from(drops.iter().copied().find(|&d| d > beat).or(drops.first().copied()).unwrap_or(0.0));
+            deck.song.go(&deck.made.song, to, deck.made.bpm)?;
+            deck.drop = Some(to);
         }
+        if self.hold == Hold::Off && deck.drop.take().is_some() {
+            // (The build stands at its start again.)
+            deck.tension.go(&deck.made.tension, 0.0, deck.made.bpm)?;
+        }
+        Ok(())
     }
 
     /// Holds a build (true) or lets it drop (false).
@@ -276,53 +419,43 @@ impl Player {
         (self.a.made.id, self.queued.is_some() || self.b.is_some(), self.a.made.bpm, self.a.made.key)
     }
 
+    /// The song the visuals show: the one that is louder in a mix.
+    fn shown(&self) -> &Deck {
+        match &self.b {
+            Some(b) if self.meters.mixing >= 0.5 => b,
+            _ => &self.a,
+        }
+    }
+
     /// What the window drops off the music thread.
-    pub fn take_retired(&mut self) -> Vec<Made> {
+    pub fn take_retired(&mut self) -> Vec<Deck> {
         self.retired.iter_mut().filter_map(Option::take).collect()
     }
 
-    fn retire(&mut self, made: Made) {
+    fn retire(&mut self, deck: Deck) {
         if let Some(slot) = self.retired.iter_mut().find(|s| s.is_none()) {
-            *slot = Some(made);
+            *slot = Some(deck);
         }
     }
 
     /// What happens on a bar line of the song playing.
     fn on_bar(&mut self) {
-        if let Some(made) = self.jump.take() {
-            let mut deck = Deck::new(made);
-            // in where the beat comes in
-            deck.made.seq.seek(32.0);
-            let old = std::mem::replace(&mut self.a, deck);
-            self.retire(old.made);
+        if let Some(next) = self.jump.take() {
+            let old = std::mem::replace(&mut self.a, next);
+            self.retire(old);
             if let Some(b) = self.b.take() {
-                self.retire(b.made);
+                self.retire(b);
             }
             if let Some(q) = self.queued.take() {
                 self.retire(q);
             }
             self.hold = Hold::Off;
             self.riser.cut();
-            let spb = 60.0 / self.a.made.bpm.max(1.0) * SR;
-            self.impact.strike(Sound::Pitch(40.0), 1.0, (8.0 * spb) as u64);
+            self.impact.strike(Sound::Pitch(40.0), 1.0, (8.0 * beat_frames(self.a.made.bpm)) as u64);
             return;
         }
-        if let Some((part, mut made)) = self.reroll.take() {
-            let song = made.seeds.song;
-            let deck = match &mut self.b {
-                Some(b) if b.made.seeds.song == song => Some(b),
-                _ if self.a.made.seeds.song == song => Some(&mut self.a),
-                _ => None,
-            };
-            if let Some(deck) = deck {
-                swap_part(&mut deck.made, &mut made, part);
-            }
-            self.retire(made);
-        }
-        if self.hold == Hold::Asked {
-            let t = &mut self.a.made.tension;
-            t.seek(0.0);
-            t.playing = true;
+        // (With the build standing at its start: the window has seen to it since the last.)
+        if self.hold == Hold::Asked && self.a.drop.is_none() {
             self.hold = Hold::On(0);
         }
         // the outro: the next song comes in
@@ -330,9 +463,8 @@ impl Player {
             && self.b.is_none()
             && self.hold == Hold::Off
             && (self.a.beat() - f64::from(self.a.made.mix_out)).abs() < 0.5
-            && let Some(next) = self.queued.take()
+            && let Some(mut deck) = self.queued.take()
         {
-            let mut deck = Deck::new(next);
             deck.gains = (0.0, 0.0);
             self.b = Some(deck);
         }
@@ -340,18 +472,10 @@ impl Player {
 
     /// What happens on a bar line of the held build.
     fn on_build_bar(&mut self) {
-        if let Hold::Letting(_) = self.hold {
-            let beat = self.a.beat() as f32;
-            let drops = self.a.made.cues.drops();
-            let to = drops.iter().copied().find(|&d| d > beat).or(drops.first().copied()).unwrap_or(0.0);
-            self.a.made.seq.seek(f64::from(to));
-            self.a.made.tension.playing = false;
-            self.a.made.tension.seek(0.0);
+        // (The song stands at its drop by then: the window has moved it.)
+        if matches!(self.hold, Hold::Letting(_)) && self.a.drop.is_some() {
             self.hold = Hold::Off;
             self.riser.cut();
-        } else if self.a.made.tension.beat >= 31.9 {
-            // hold the last two bars for as long as it is held
-            self.a.made.tension.seek(24.0);
         }
     }
 
@@ -361,46 +485,43 @@ impl Player {
         let mut n = most.min(SPAN);
         match self.hold {
             Hold::On(_) | Hold::Letting(_) => {
-                let (into, until) = bar_place(self.a.made.tension.beat, bpm);
+                let (into, until) = bar_place(self.a.tension.at, bpm);
                 if into < 1.0 {
                     self.on_build_bar();
                 }
-                let (_, until2) = bar_place(self.a.made.tension.beat, bpm);
+                let (_, until2) = bar_place(self.a.tension.at, bpm);
                 n = n.min(until.max(1)).min(until2);
             }
             _ => {
-                let (into, _) = bar_place(self.a.beat(), bpm);
+                let (into, _) = bar_place(self.a.song.at, bpm);
                 if into < 1.0 {
                     self.on_bar();
                 }
-                let (_, until) = bar_place(self.a.beat(), self.a.made.bpm);
+                let (_, until) = bar_place(self.a.song.at, self.a.made.bpm);
                 n = n.min(until);
             }
         }
         n.max(1)
     }
 
-    /// The set goes on: a mix that has come round ends, a song that has
-    /// ended with nothing to follow plays its outro again.
+    /// The set goes on: a mix that has come round ends, and a part made again is in.
+    /// (A song with nothing to follow goes round in its outro by itself.)
     fn go_on(&mut self) {
+        for deck in [Some(&mut self.a), self.b.as_mut()].into_iter().flatten() {
+            if let Some((_, made)) = deck.changed.take_if(|(from, _)| deck.song.out >= *from) {
+                // (What it was goes with what is retired, not here.)
+                let was = std::mem::replace(&mut deck.made, made);
+                deck.changed = Some((u64::MAX, was));
+            }
+        }
         if let Some(b) = &self.b
             && b.beat() >= MIX_BARS * 4.0
             && let Some(b) = self.b.take()
         {
             let old = std::mem::replace(&mut self.a, b);
             self.a.gains = (1.0, 1.0);
-            self.retire(old.made);
+            self.retire(old);
             self.riser = Riser::new(self.a.made.root as f32 + 24.0, self.a.made.seed as u32 | 1);
-        }
-        if self.set && self.b.is_none() && !self.a.made.seq.playing && self.hold == Hold::Off {
-            if let Some(next) = self.queued.take() {
-                let old = std::mem::replace(&mut self.a, Deck::new(next));
-                self.retire(old.made);
-            } else {
-                let from = f64::from(self.a.made.mix_out);
-                self.a.made.seq.seek(from);
-                self.a.made.seq.playing = true;
-            }
         }
     }
 
@@ -412,6 +533,7 @@ impl Player {
         let (Some(sa), Some(sb), Some(st)) = (sa.get_mut(..frames * 2), sb.get_mut(..frames * 2), st.get_mut(..frames * 2)) else {
             return;
         };
+        let Some(wide) = self.wide.get_mut(..frames * CHANNELS) else { return };
         let holding = matches!(self.hold, Hold::On(_) | Hold::Letting(_));
         // the gains of a mix: the new song's highs in over the first half,
         // the lows swapped over a beat in the middle, the old one's highs out
@@ -429,7 +551,7 @@ impl Player {
         self.meters.mixing = mixing;
         if holding {
             st.fill(0.0);
-            synth::play::Render::render(&mut self.a.made.tension, st);
+            self.a.play(st, wide, true);
             let f = match self.hold {
                 Hold::On(f) | Hold::Letting(f) => f,
                 _ => 0,
@@ -451,11 +573,11 @@ impl Player {
             };
         } else {
             sa.fill(0.0);
-            synth::play::Render::render(&mut self.a.made.seq, sa);
+            self.a.play(sa, wide, false);
             mix_into(out, sa, &mut self.a, aim_a);
             if let Some(b) = &mut self.b {
                 sb.fill(0.0);
-                synth::play::Render::render(&mut b.made.seq, sb);
+                b.play(sb, wide, false);
                 mix_into(out, sb, b, aim_b);
             }
             for [l, r] in out.as_chunks_mut::<2>().0 {
@@ -480,20 +602,13 @@ impl Player {
             _ => &self.a,
         };
         let m = &deck.made;
-        let seq = if holding { &m.tension } else { &m.seq };
-        let level = |id: u64| seq.meter(id).unwrap_or(0.0);
-        self.meters.stems = Stems {
-            kick: shown(level(KICK)),
-            snare: shown(level(SNARE).max(level(BIG_SNARE))),
-            bass: shown(seq.group_meter("bass").unwrap_or(0.0)),
-            lead: shown(level(LEAD).max(level(CHORDS)).max(level(BELL)).max(level(compose::PLUCK))),
-            pad: shown(level(PAD)),
-        };
+        let [kick, snare, bass, lead, pad] = deck.stems.map(shown);
+        self.meters.stems = Stems { kick, snare, bass, lead, pad };
         self.meters.seed = m.seed;
         self.meters.id = m.id;
         self.meters.seeds = m.seeds;
         self.meters.holding = holding;
-        self.meters.beat = seq.beat as f32;
+        self.meters.beat = if holding { deck.tension.beat(m.bpm) } else { deck.beat() } as f32;
         if !holding {
             // through a build of the song's own, and the drop's first beat
             let beat = self.meters.beat;
@@ -527,24 +642,6 @@ fn mix_into(out: &mut [f32], dry: &[f32], deck: &mut Deck, aim: (f32, f32)) {
         *r += (y - low_r) * hi + low_r * lo;
     }
     deck.gains = aim;
-}
-
-/// `new`'s `part` into `old` (and `old`'s out into `new`, to be dropped
-/// off the music thread); `old` is the new song from then on. Taking a
-/// track out and putting one in allocates nothing.
-fn swap_part(old: &mut Made, new: &mut Made, part: Part) {
-    for id in part.tracks() {
-        let (Some(at_old), Some(at_new)) = (old.seq.tracks.iter().position(|t| t.id == id), new.seq.tracks.iter().position(|t| t.id == id)) else {
-            continue;
-        };
-        if let (Some((was, _)), Some((comes, _))) = (old.seq.remove(id), new.seq.remove(id)) {
-            old.seq.add(at_old, comes);
-            new.seq.add(at_new, was);
-        }
-    }
-    std::mem::swap(&mut old.cues, &mut new.cues);
-    std::mem::swap(&mut old.seeds, &mut new.seeds);
-    std::mem::swap(&mut old.id, &mut new.id);
 }
 
 impl synth::play::Render for Player {
@@ -588,7 +685,7 @@ impl synth::play::Render for Player {
 pub fn wav(seed: u64, path: &str) -> Result<(), String> {
     let made = compose::make(seed)?;
     let (name, seconds) = (made.name.clone(), made.seconds);
-    let mut player = Player::single(made);
+    let mut player = Player::single(made)?;
     let mut samples = vec![0.0f32; ((seconds + 3.0) * SR) as usize * 2];
     for piece in samples.chunks_mut(2048) {
         synth::play::Render::render(&mut player, piece);
@@ -635,13 +732,13 @@ enum Job {
     /// A new song now.
     Jump(Plan),
     /// Song `id` with a part made again.
-    Reroll(Part, Plan),
+    Reroll(Plan),
 }
 
 impl Job {
     fn plan(self) -> Plan {
         match self {
-            Job::Next(_, p) | Job::Jump(p) | Job::Reroll(_, p) => p,
+            Job::Next(_, p) | Job::Jump(p) | Job::Reroll(p) => p,
         }
     }
 }
@@ -724,7 +821,7 @@ impl Jukebox {
     pub fn start(seed: u64, offline: bool) -> Result<Jukebox, String> {
         let (mut known, mut ids) = (Vec::new(), 0);
         let first = register(&mut known, &mut ids, compose::make(seed)?);
-        let player = Player::new(first);
+        let player = Player::new(Deck::new(first, 0.0)?);
         let output = if offline {
             Output::Offline(Box::new(player))
         } else {
@@ -737,7 +834,7 @@ impl Jukebox {
 
     /// Takes a control from the window.
     pub fn control(&mut self, c: Control) {
-        let meters = self.output.with(|p| (p.meters.id, p.meters.seeds, p.a.made.bpm, p.a.made.key));
+        let meters = self.output.with(|p| (p.meters.id, p.shown().made.plan));
         match c {
             Control::NewSong => {
                 self.seed = self.seed.wrapping_add(1);
@@ -747,13 +844,12 @@ impl Jukebox {
                 self.output.with(|p| p.hold(on));
             }
             Control::Reroll(part) => {
-                if let Some((_, seeds, bpm, key)) = meters {
-                    let plan = Plan { seeds: seeds.reroll(part.reroll()), bpm: Some(bpm), key: Some(key) };
-                    self.worker.ask(Job::Reroll(part, plan));
+                if let Some((_, plan)) = meters {
+                    self.worker.ask(Job::Reroll(Plan { seeds: plan.seeds.reroll(part.reroll()), ..plan }));
                 }
             }
             Control::Save => {
-                if let Some((id, seeds, ..)) = meters {
+                if let Some((id, Plan { seeds, .. })) = meters {
                     let name = self.known.iter().find(|k| k.id == id).map_or("", |k| k.name.as_str());
                     if let Err(e) = save(seeds, name) {
                         eprintln!("dubstep: saving song {}: {e}", seeds.song);
@@ -774,20 +870,35 @@ impl Jukebox {
                     continue;
                 }
             };
+            // (Made ready here, on the window's side; the music goes on meanwhile.)
+            let deck = match job {
+                Job::Next(..) => Deck::new(made, 0.0),
+                // in where the beat comes in
+                Job::Jump(_) => Deck::new(made, 32.0),
+                Job::Reroll(_) => {
+                    if let Some(Err(e)) = self.output.with(|p| p.reroll(made)) {
+                        eprintln!("dubstep: a part made again: {e}");
+                    }
+                    continue;
+                }
+            };
+            let deck = match deck {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("dubstep: song {}: {e}", job.plan().seeds.song);
+                    continue;
+                }
+            };
             let refused = self.output.with(move |p| match job {
-                Job::Next(id, _) if p.a.made.id == id => {
-                    p.queue(made);
+                Job::Next(id, _) if p.a.made.id != id => Some(deck),
+                Job::Next(..) => {
+                    p.queue(deck);
                     None
                 }
-                Job::Jump(_) => {
-                    p.jump(made);
+                _ => {
+                    p.jump(deck);
                     None
                 }
-                Job::Reroll(part, _) => {
-                    p.reroll(part, made);
-                    None
-                }
-                Job::Next(..) => Some(made),
             });
             drop(refused);
         }
@@ -812,6 +923,9 @@ impl Jukebox {
             }
         }
         self.take_done();
+        if let Some(Err(e)) = self.output.with(Player::ready) {
+            eprintln!("dubstep: {e}");
+        }
         let state = self.output.with(|p| (p.playing(), p.take_retired()));
         let Some(((id, has_next, bpm, key), retired)) = state else { return };
         drop(retired);
@@ -858,6 +972,10 @@ fn save(seeds: Seeds, name: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    fn ready(made: Made, beat: f64) -> Deck {
+        Deck::new(made, beat).unwrap_or_else(|e| panic!("{e}"))
+    }
+
     fn loudest(buf: &[f32]) -> f32 {
         buf.iter().fold(0.0f32, |m, x| m.max(x.abs()))
     }
@@ -868,9 +986,8 @@ mod tests {
         let mut next = compose::make_with(Plan { bpm: Some(first.bpm), key: Some(first.key), ..Plan::of(4) }).unwrap_or_else(|e| panic!("{e}"));
         next.id = 2;
         let from = f64::from(first.mix_out) - 4.0;
-        let mut p = Player::new(first);
-        p.a.made.seq.seek(from);
-        p.queue(next);
+        let mut p = Player::new(ready(first, from));
+        p.queue(ready(next, 0.0));
         // a bar before the mix to a bar after it ends, a quarter second at a time
         let seconds = (MIX_BARS * 4.0 + 8.0) * 60.0 / f64::from(p.a.made.bpm);
         let mut buf = vec![0.0f32; (SR / 4.0) as usize * 2];
@@ -895,12 +1012,12 @@ mod tests {
 
     #[test]
     fn a_jump_cuts_to_the_new_song_on_the_bar_and_a_reroll_swaps_the_part() {
-        let mut p = Player::new(compose::make(5).unwrap_or_else(|e| panic!("{e}")));
+        let mut p = Player::new(ready(compose::make(5).unwrap_or_else(|e| panic!("{e}")), 0.0));
         let mut buf = vec![0.0f32; 4096];
         synth::play::Render::render(&mut p, &mut buf);
         let mut other = compose::make(6).unwrap_or_else(|e| panic!("{e}"));
         other.id = 9;
-        p.jump(other);
+        p.jump(ready(other, 32.0));
         for _ in 0..60 {
             synth::play::Render::render(&mut p, &mut buf);
         }
@@ -908,7 +1025,7 @@ mod tests {
         let seeds = p.meters.seeds;
         let mut bass = compose::make_with(Plan { seeds: seeds.reroll(Reroll::Bass), ..Plan::of(6) }).unwrap_or_else(|e| panic!("{e}"));
         bass.id = 10;
-        p.reroll(Part::Bass, bass);
+        p.reroll(bass).unwrap_or_else(|e| panic!("{e}"));
         for _ in 0..60 {
             synth::play::Render::render(&mut p, &mut buf);
             assert!(buf.iter().all(|s| s.is_finite() && s.abs() < 1.0));
@@ -918,13 +1035,83 @@ mod tests {
         assert_eq!(p.meters.seeds.drums, seeds.drums);
     }
 
+    /// A new bass for a song that was jumped to: the song is the same but for its bass.
+    #[test]
+    fn a_part_made_again_leaves_the_song_as_it_is() {
+        let mut j = Jukebox::start(12, true).unwrap_or_else(|e| panic!("{e}"));
+        let mut song = |keys: &[(u32, Control)], seconds: u32| {
+            for f in 0..seconds * 30 {
+                for (_, c) in keys.iter().filter(|k| k.0 * 30 == f) {
+                    j.control(*c);
+                }
+                j.frame(1.0 / 30.0);
+            }
+            j.output.with(|p| (p.a.made.id, p.a.made.mix_out, p.a.made.cues.clone())).unwrap_or_else(|| panic!("no music"))
+        };
+        let (id, out, cues) = song(&[(1, Control::NewSong)], 6);
+        let (again, same_out, same) = song(&[(0, Control::Reroll(Part::Bass))], 5);
+        assert!(id > 1 && again > id, "{id} {again}");
+        assert_eq!((out, &cues.kicks, &cues.sections), (same_out, &same.kicks, &same.sections));
+        assert_ne!(cues.wubs, same.wubs);
+    }
+
+    /// A build held past its eight bars goes on sounding.
+    #[test]
+    fn a_build_held_long_does_not_fall_silent() {
+        let mut p = Player::new(ready(compose::make(13).unwrap_or_else(|e| panic!("{e}")), 64.0));
+        let mut buf = vec![0.0f32; (SR / 2.0) as usize * 2];
+        p.hold(true);
+        let mut quietest = f32::MAX;
+        for k in 0..60 {
+            synth::play::Render::render(&mut p, &mut buf);
+            p.ready().unwrap_or_else(|e| panic!("{e}"));
+            if k > 10 {
+                quietest = quietest.min(loudest(&buf));
+            }
+        }
+        assert!(p.meters.holding && quietest > 0.1, "{quietest}");
+    }
+
+    /// A jump, a held build with its drop, and a mix: nothing of it allocates or frees on
+    /// the music thread.
+    #[test]
+    fn the_music_thread_leaves_memory_alone() {
+        let song = |n| compose::make(n).unwrap_or_else(|e| panic!("{e}"));
+        let mut p = Player::new(ready(song(5), 0.0));
+        let mut buf = vec![0.0f32; 2 * 512];
+        let mut play = |p: &mut Player, seconds: f32| {
+            let before = assert_no_alloc::violation_count();
+            for _ in 0..(seconds * SR / 512.0) as usize {
+                assert_no_alloc::assert_no_alloc(|| synth::play::Render::render(p, &mut buf));
+                p.ready().unwrap_or_else(|e| panic!("{e}"));
+            }
+            assert_eq!(assert_no_alloc::violation_count(), before);
+        };
+        let next = song(6);
+        let mix = f64::from(next.mix_out) - 8.0;
+        p.jump(ready(next, mix));
+        play(&mut p, 3.0);
+        p.hold(true);
+        play(&mut p, 5.0);
+        p.hold(false);
+        play(&mut p, 4.0);
+        let next = song(7);
+        let mix = f64::from(next.mix_out) - 8.0;
+        p.jump(ready(next, mix));
+        play(&mut p, 2.0);
+        p.queue(ready(song(8), 0.0));
+        play(&mut p, 32.0);
+        assert!(p.b.is_none() && p.queued.is_none(), "it has mixed");
+    }
+
     #[test]
     fn a_held_build_rises_and_drops_on_release() {
-        let mut p = Player::new(compose::make(8).unwrap_or_else(|e| panic!("{e}")));
+        let mut p = Player::new(ready(compose::make(8).unwrap_or_else(|e| panic!("{e}")), 0.0));
         let mut buf = vec![0.0f32; 4096];
         p.hold(true);
         for _ in 0..200 {
             synth::play::Render::render(&mut p, &mut buf);
+            p.ready().unwrap_or_else(|e| panic!("{e}"));
         }
         assert!(p.meters.holding);
         assert!(p.meters.build > 0.3, "{}", p.meters.build);

@@ -335,7 +335,8 @@ fn every_row_has_its_line() {
 fn a_row_says_its_facts() {
     let book = read(
         "(row b (is a-c) (kin k) (chair pad) (in-song -2.5)) (row a-c (level 3) (raised 12) (lifted 1.5))
-         (row d (level 0) (slow) (one-line) (lacks 0.7 -0.2) (made-up) (lungs 7.5))",
+         (row d (level 0) (slow) (one-line) (lacks 0.7 -0.2) (made-up) (lungs 7.5)
+          (under-a-hand open (slap -10) muted (tip 5)))",
     )
     .unwrap();
     let [b, a, d] = &book.rows[..] else {
@@ -354,6 +355,8 @@ fn a_row_says_its_facts() {
         (d.lacks, d.made_up, d.lungs),
         ([0.7, -0.2], true, Some(7.5))
     );
+    let strokes = [("open", 0.0), ("slap", -10.0), ("muted", 0.0), ("tip", 5.0)];
+    assert_eq!(d.hand, Some(strokes));
     assert!(!d.quick && !d.many && d.level == 0.0);
     for (text, why) in [
         (

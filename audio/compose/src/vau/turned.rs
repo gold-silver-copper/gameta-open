@@ -39,7 +39,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
         Instrument::Gabber(_) => of::<node::Gabber>(),
         Instrument::Brass(_) => of::<node::Brass>(),
         Instrument::Noise(_) => of::<node::Riser>(),
-        Instrument::Deck => Vec::new(),
+        Instrument::Deck | Instrument::Hand(_) => Vec::new(),
         Instrument::Sound(s) => match s {
             Sound::Wub(_) | Sound::Formant(..) => of::<node::Wobble>(),
             Sound::Guitar(g) => of::<node::Guitar>()
@@ -50,7 +50,7 @@ pub fn knobs(i: Instrument) -> Vec<&'static PortSpec> {
             Sound::Violin | Sound::Viola | Sound::Cello | Sound::Upright | Sound::BowedLow => {
                 of::<node::CellistPart>()
             }
-            Sound::Lute(_) => of::<node::Lutes>(),
+            Sound::Lute(p) => on(&node::Lutes::new(p)),
             Sound::Bars(p) => on(&node::Bars::new(*p)),
             Sound::Harpsichord => of::<node::Harpsichord>(),
             Sound::Clavinet => of::<node::Clavinet>(),

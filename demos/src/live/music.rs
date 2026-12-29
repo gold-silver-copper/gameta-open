@@ -31,10 +31,8 @@
 
 use crate::live::timeline::{self, LENGTH, QUAKE_LEN, QUAKE_START};
 use engine::clock::TempoMap;
-use engine::music::{Parts as NoteMap, Score, build_song, humanize, pick, stroke, tick};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Sound};
+use engine::music::{Parts as NoteMap, Score, humanize, pick, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, TICKS, build_sheet};
 use std::sync::{Arc, Mutex};
 
 const SONG_BPM: f32 = 60.0;
@@ -139,24 +137,24 @@ const GONG: u64 = 14;
 const SHAKER: u64 = 15;
 const BOX: u64 = 16;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 16] = [
-    (MARIMBA, "marimba", "marimba", -0.35, 0.35, 0.62, false),
-    (PHASE, "phase", "marimba", 0.35, 0.35, 0.58, false),
-    (VIBES, "vibes", "vibes", 0.1, 0.55, 0.42, false),
-    (BASS, "bass", "upright", 0.0, 0.2, 0.5, true),
-    (CLAVE, "clave", "clave", 0.4, 0.3, 0.32, false),
-    (GLASS, "glass", "glass", -0.15, 0.8, 0.4, false),
-    (SPARK, "spark", "struck glass", 0.35, 0.75, 0.32, false),
-    (REED, "reed", "reed", -0.2, 0.6, 0.8, true),
-    (CHOIR, "choir", "choir", 0.0, 0.8, 0.36, false),
-    (WOOD_A, "wood a", "woodblock", -0.45, 0.3, 0.42, false),
-    (WOOD_B, "wood b", "woodblock", 0.45, 0.3, 0.42, false),
-    (BELL, "bell", "temple bell", 0.0, 0.8, 0.42, false),
-    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.4, false),
-    (GONG, "gong", "struck gong", 0.0, 0.85, 0.5, false),
-    (SHAKER, "shaker", "chocalho", -0.35, 0.3, 0.24, false),
-    (BOX, "music box", "music box", 0.25, 0.7, 0.35, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 16] = [
+    (MARIMBA, "marimba", "marimba", -0.35, 0.35, 0.62),
+    (PHASE, "phase", "marimba", 0.35, 0.35, 0.58),
+    (VIBES, "vibes", "vibes", 0.1, 0.55, 0.42),
+    (BASS, "bass", "upright", 0.0, 0.2, 0.5),
+    (CLAVE, "clave", "clave", 0.4, 0.3, 0.32),
+    (GLASS, "glass", "glass", -0.15, 0.8, 0.34),
+    (SPARK, "spark", "glass", 0.35, 0.75, 0.272),
+    (REED, "reed", "oboe", -0.2, 0.6, 0.8),
+    (CHOIR, "choir", "choir", 0.0, 0.8, 0.36),
+    (WOOD_A, "wood a", "woodblock", -0.45, 0.3, 0.42),
+    (WOOD_B, "wood b", "woodblock", 0.45, 0.3, 0.42),
+    (BELL, "bell", "temple bell", 0.0, 0.8, 0.42),
+    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.4),
+    (GONG, "gong", "gong", 0.0, 0.85, 0.5),
+    (SHAKER, "shaker", "chocalho", -0.35, 0.3, 0.24),
+    (BOX, "music box", "music box", 0.25, 0.7, 0.35),
 ];
 
 #[derive(Clone, Default)]
@@ -173,7 +171,7 @@ impl Parts {
         }
     }
 
-    fn hit(&mut self, id: u64, at: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, at: f64, sound: Sound, loud: f32) {
         if at < LENGTH {
             self.notes.hit(id, at, 0.2, sound, loud);
         }
@@ -282,9 +280,9 @@ fn compose(busy: &Busy) -> Parts {
     let mut p = Parts::default();
     let e = 30.0 / busy.bpm();
     let sky = busy.sky();
-    let wood = (stroke("woodblock", "high"), stroke("woodblock", "low"));
-    let clave = stroke("clave", "hit");
-    let shake = stroke("chocalho", "hit");
+    let wood = (Sound::Stroke("high"), Sound::Stroke("low"));
+    let clave = Sound::Stroke("hit");
+    let shake = Sound::Stroke("hit");
     let (act_ii, act_iii, act_iv, outro) = (56.0, QUAKE_START, 150.0, 196.0);
 
     // Title: a chord breathing on vibes, glass held over it.
@@ -423,18 +421,16 @@ fn parts() -> Arc<Parts> {
     p
 }
 
-fn song_of(p: &Parts) -> song::Song {
-    build_song(
+fn sheet_of(p: &Parts) -> Sheet {
+    build_sheet(
         SONG_BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.18,
             level: 0.8,
         },
-        SONG_BARS.ceil() as usize,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -474,12 +470,14 @@ const FOLLOWING: [u64; 6] = [MARIMBA, PHASE, CLAVE, VIBES, BASS, REED];
 
 #[derive(Default)]
 struct Live {
-    /// Tracks to rewrite, with their new notes.
-    rewrite: Vec<(u64, Arc<[Note]>)>,
+    /// Tracks written again for the world now, with their notes.
+    written: Vec<(u64, Vec<Note>)>,
     /// Quakes to strike: magnitude, longitude.
-    strikes: Vec<(f32, f32)>,
-    /// Struck tracks to put back to their own notes once past this beat.
-    restore: Vec<(f64, u64)>,
+    waiting: Vec<(f32, f32)>,
+    /// Quakes that strike, on whose track.
+    strikes: Vec<(u64, Note)>,
+    /// Whether the score has changed since it was last asked for.
+    changed: bool,
 }
 
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
@@ -499,14 +497,14 @@ pub fn follow(flights: usize, fires: usize) {
         fires,
     };
     let p = compose(&b);
-    let notes: Vec<(u64, Arc<[Note]>)> = FOLLOWING.iter().map(|&id| (id, Arc::from(p.of(id)))).collect();
+    let written = FOLLOWING.iter().map(|&id| (id, p.of(id).to_vec())).collect();
     eprintln!("live: the score follows {flights} aircraft: pulse {:.1} BPM", b.bpm());
-    live(|l| l.rewrite = notes);
+    live(|l| (l.written, l.changed) = (written, true));
 }
 
 /// A newly reported quake strikes once, now.
 pub fn strike(mag: f32, lon: f32) {
-    live(|l| l.strikes.push((mag, lon)));
+    live(|l| l.waiting.push((mag, lon)));
 }
 
 /// The track, sound and loudness a quake of `mag` at `lon` strikes with.
@@ -522,38 +520,36 @@ fn quake_voice(mag: f32, lon: f32) -> (u64, f32, f32) {
     }
 }
 
-/// On the music thread: the rewrites and strikes waiting, applied.
-fn apply_live(beat: f64, seq: &mut mixer::Seq) {
-    let Ok(mut g) = LIVE.try_lock() else { return };
-    let Some(l) = g.as_mut() else { return };
-    for (id, notes) in l.rewrite.drain(..) {
-        seq.set_notes(id, notes);
+/// The sheet with the world in it, where that changed since it was last asked for at
+/// `beat`. A quake strikes a quarter of a second on, and is off the sheet four beats later.
+fn news(beat: f64) -> Option<Sheet> {
+    let mut g = LIVE.try_lock().ok()?;
+    let l = g.as_mut()?;
+    let struck = l.strikes.len();
+    l.strikes.retain(|(_, n)| (f64::from(n.at) / f64::from(TICKS) - beat).abs() < 4.0);
+    let quakes = std::mem::take(&mut l.waiting);
+    let gone = l.strikes.len() < struck;
+    if !(std::mem::take(&mut l.changed) || gone || !quakes.is_empty()) {
+        return None;
     }
-    let p = parts();
-    l.restore.retain(|&(after, id)| {
-        if beat < after && beat > after - 30.0 {
-            return true;
-        }
-        seq.set_notes(id, Arc::from(p.of(id)));
-        false
-    });
-    for (mag, lon) in l.strikes.drain(..) {
+    l.strikes.extend(quakes.into_iter().map(|(mag, lon)| {
         let (id, m, loud) = quake_voice(mag, lon);
-        let at = tick(beat + 0.05);
-        let mut notes: Vec<Note> = seq.notes(id).map(|n| n.to_vec()).unwrap_or_default();
-        let i = notes.partition_point(|n| n.at < at);
-        notes.insert(
-            i,
-            Note {
-                at,
-                len: tick(3.0),
-                sound: Sound::Pitch(m),
-                loud: loud.clamp(0.0, 1.0),
-            },
-        );
-        seq.set_notes(id, notes.into());
-        l.restore.push((beat + 4.0, id));
+        let note = Note {
+            at: tick(beat + 0.25),
+            len: tick(3.0),
+            sound: Sound::Pitch(m),
+            loud: loud.clamp(0.0, 1.0),
+        };
+        (id, note)
+    }));
+    let mut sheet = sheet_of(&parts());
+    for p in &mut sheet.players {
+        if let Some((_, notes)) = l.written.iter().find(|w| w.0 == p.id) {
+            p.notes.clone_from(notes);
+        }
+        p.notes.extend(l.strikes.iter().filter(|s| s.0 == p.id).map(|s| s.1));
     }
+    Some(sheet)
 }
 
 // ---------------------------------------------------------------- the score
@@ -561,8 +557,8 @@ fn apply_live(beat: f64, seq: &mut mixer::Seq) {
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> song::Song {
-        song_of(&parts())
+    fn sheet(&self) -> Sheet {
+        sheet_of(&parts())
     }
 
     fn bars(&self) -> f64 {
@@ -574,8 +570,8 @@ impl Score for Music {
         (60.0 / 4.0, 100.0 / 4.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
-        apply_live(beat, seq);
+    fn news(&self, beat: f64) -> Option<Sheet> {
+        news(beat)
     }
 
     fn gain(&self, beat: f64) -> f32 {
@@ -598,7 +594,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_sheet, rms, silent_parts};
 
     fn quiet() -> Busy {
         Busy {
@@ -619,9 +615,7 @@ mod tests {
     /// None of the other demos' template sounds.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("live", &TRACKS), [""; 0]);
     }
 
     /// The sky sets the pulse, outside the template's 120-124 BPM, and
@@ -690,8 +684,8 @@ mod tests {
     #[test]
     fn every_part_sounds() {
         let p = compose(&busy_sky());
-        let s = song_of(&p);
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet_of(&p);
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {
@@ -702,30 +696,27 @@ mod tests {
             rms,
         );
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
-        let mut seq = mixer::Seq::of(&s);
-        seq.warm();
-        seq.seek(110.0);
-        let mut buf = vec![0.0f32; (SR * 8.0) as usize * 2];
-        synth::play::Render::render(&mut seq, &mut buf);
+        let buf = render_sheet(&s, 110.0, 8.0);
         let peak = peak(&buf);
         assert!(peak < 0.98, "peak {peak}");
     }
 
-    /// Live, a new report rewrites the pulse on the playing sequencer, and
-    /// a new quake strikes once, then its track is itself again.
+    /// Live, a new report rewrites the pulse, and a new quake strikes once, then its
+    /// track is itself again.
     #[test]
     fn the_score_follows_live() {
         set(quiet());
-        let mut seq = mixer::Seq::of(&song_of(&parts()));
-        let count = |seq: &mixer::Seq, id: u64| seq.notes(id).map_or(0, |n| n.len());
-        let claves = count(&seq, CLAVE);
+        let count = |s: &Sheet, id: u64| s.players.iter().find(|p| p.id == id).map_or(0, |p| p.notes.len());
+        let still = Music.sheet();
+        assert!(Music.news(80.0).is_none(), "nothing has happened");
         follow(13_000, 40_000);
         strike(3.0, 0.0);
-        apply_live(80.0, &mut seq);
-        assert!(count(&seq, CLAVE) > 2 * claves, "a busier sky, more claves");
-        let at = tick(80.05);
-        assert!(seq.notes(BELL).is_some_and(|n| n.iter().any(|x| x.at == at)), "the quake strikes now");
-        apply_live(85.0, &mut seq);
-        assert!(seq.notes(BELL).is_some_and(|n| !n.iter().any(|x| x.at == at)), "and only once");
+        let now = Music.news(80.0).expect("the world changed");
+        assert!(count(&now, CLAVE) > 2 * count(&still, CLAVE), "a busier sky, more claves");
+        assert_eq!(count(&now, BELL), count(&still, BELL) + 1, "the quake strikes now");
+        assert!(now.song(SR as u32).is_ok());
+        assert!(Music.news(81.0).is_none(), "and only once");
+        let after = Music.news(85.0).expect("the quake is over");
+        assert_eq!(count(&after, BELL), count(&still, BELL));
     }
 }

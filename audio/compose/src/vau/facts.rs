@@ -95,7 +95,11 @@ fn given<'a>(n: &'a Node, players: &BTreeSet<&str>, out: &mut Vec<&'a Node>) {
 /// Whether it is heard at all.
 fn sounds(e: &Event) -> bool {
     match &e.what {
-        What::Note { .. } | What::Hit { .. } | What::Read(_) | What::Sweep { .. } => true,
+        What::Note { .. }
+        | What::Hit { .. }
+        | What::Palm { .. }
+        | What::Read(_)
+        | What::Sweep { .. } => true,
         What::Hush
         | What::Out(_)
         | What::Over(..)

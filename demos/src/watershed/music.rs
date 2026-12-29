@@ -21,10 +21,8 @@
 //!   deserts where rivers end in salt; then home to E major for the end.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Parts as NoteMap, Score, build_song, stroke, tick};
-use synth::score as song;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use engine::music::{Parts as NoteMap, Score, tick};
+use synth::sheet::{Bus, Note, Seat, Sheet, Sound, build_sheet};
 
 /// The demo's tempo, its bar (3/4) in seconds, and its length in bars.
 pub const BPM: f64 = 72.0;
@@ -69,26 +67,26 @@ const DARBUKA: u64 = 16;
 const TAPAN: u64 = 17;
 const DRONE: u64 = 18;
 
-/// The tracks: (id, name, instrument, pan, room, level, mono).
-pub const TRACKS: [(u64, &str, &str, f32, f32, f32, bool); 18] = [
-    (STRINGS, "strings", "strings", 0.0, 0.75, 0.42, false),
-    (LOW, "low strings", "strings", -0.1, 0.6, 0.4, false),
-    (KANUN, "kanun", "kanun", -0.3, 0.55, 0.5, false),
-    (HARP, "harp", "pluck", 0.35, 0.65, 0.45, false),
-    (BANSURI, "bansuri", "bansuri", 0.2, 0.7, 0.45, true),
-    (FLUTE, "flute", "flute", -0.2, 0.7, 0.4, true),
-    (FIDDLE, "fiddle", "fiddle", 0.15, 0.6, 0.38, true),
-    (CHOIR, "choir", "choir", 0.0, 0.85, 0.45, false),
-    (BASS, "bass", "upright", 0.0, 0.25, 0.5, true),
-    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.42, false),
-    (RAIN, "rain", "struck glass", 0.0, 0.8, 0.32, false),
-    (GLASS, "glass", "glass", 0.25, 0.85, 0.3, false),
-    (BOWL, "bowl", "bowl", -0.2, 0.85, 0.75, false),
-    (OUD, "oud", "oud", -0.25, 0.45, 0.5, true),
-    (NEY, "ney", "ney", 0.3, 0.8, 0.4, true),
-    (DARBUKA, "darbuka", "struck darbuka", 0.1, 0.35, 0.45, false),
-    (TAPAN, "tapan", "tapan", -0.05, 0.4, 0.35, false),
-    (DRONE, "drone", "chant", 0.0, 0.7, 0.35, false),
+/// The tracks: (id, name, row, pan, room, level).
+pub const TRACKS: [Seat; 18] = [
+    (STRINGS, "strings", "strings", 0.0, 0.75, 0.42),
+    (LOW, "low strings", "strings", -0.1, 0.6, 0.4),
+    (KANUN, "kanun", "kanun", -0.3, 0.55, 0.5),
+    (HARP, "harp", "music box", 0.35, 0.65, 0.267),
+    (BANSURI, "bansuri", "bansuri", 0.2, 0.7, 0.45),
+    (FLUTE, "flute", "flute", -0.2, 0.7, 0.4),
+    (FIDDLE, "fiddle", "fiddle", 0.15, 0.6, 0.38),
+    (CHOIR, "choir", "choir", 0.0, 0.85, 0.45),
+    (BASS, "bass", "upright", 0.0, 0.25, 0.5),
+    (TIMPANI, "timpani", "timpani", 0.0, 0.6, 0.42),
+    (RAIN, "rain", "glass", 0.0, 0.8, 0.272),
+    (GLASS, "glass", "glass", 0.25, 0.85, 0.255),
+    (BOWL, "bowl", "bowl", -0.2, 0.85, 0.75),
+    (OUD, "oud", "oud", -0.25, 0.45, 0.5),
+    (NEY, "ney", "ney", 0.3, 0.8, 0.4),
+    (DARBUKA, "darbuka", "darbuka", 0.1, 0.35, 0.45),
+    (TAPAN, "tapan", "tapan", -0.05, 0.4, 0.35),
+    (DRONE, "drone", "chant", 0.0, 0.7, 0.316),
 ];
 
 #[derive(Clone, Default)]
@@ -99,7 +97,7 @@ impl Parts {
         self.0.tone_human(id, at, len, midi as f32, loud);
     }
 
-    fn hit(&mut self, id: u64, at: f64, sound: Option<Sound>, loud: f32) {
+    fn hit(&mut self, id: u64, at: f64, sound: Sound, loud: f32) {
         self.0.hit(id, at, 0.3, sound, loud);
     }
 
@@ -279,7 +277,8 @@ fn bass(p: &mut Parts, bar: f64, loud: f32) {
     );
 }
 
-/// Harp: the chord rolled up and down in eighths.
+/// The harp's figure (on a music box, that reaches its top): the chord rolled up and
+/// down in eighths.
 fn harp(p: &mut Parts, bar: f64, loud: f32) {
     let m = mode_at(bar);
     let c = chord_at(bar);
@@ -289,7 +288,8 @@ fn harp(p: &mut Parts, bar: f64, loud: f32) {
         p.tone(
             HARP,
             at(bar, k as f64 * 0.5),
-            BEAT * 1.5,
+            // (It is let ring, from chord into chord.)
+            BEAT * 6.0,
             m.deg(d) + 12,
             loud,
         );
@@ -332,11 +332,11 @@ fn timpani(p: &mut Parts, bar: f64, loud: f32, roll: bool) {
 
 fn compose() -> Parts {
     let mut p = Parts::default();
-    let doum = stroke("struck darbuka", "doum");
-    let tek = stroke("struck darbuka", "tek");
-    let ka = stroke("struck darbuka", "ka");
-    let boom = stroke("tapan", "boom");
-    let switch = stroke("tapan", "switch");
+    let doum = Sound::Stroke("doum");
+    let tek = Sound::Stroke("tek");
+    let ka = Sound::Stroke("ka");
+    let boom = Sound::Stroke("boom");
+    let switch = Sound::Stroke("switch");
     // Bowls ring in each act.
     for bar in [0.0, ACT_II, ACT_III, ACT_IV, OUTRO] {
         p.tone(BOWL, at(bar, 0.0), 8.0, mode_at(bar).deg(0) - 24, 0.85);
@@ -574,19 +574,17 @@ fn parts() -> &'static Parts {
     PARTS.get_or_init(compose)
 }
 
-pub fn song() -> Song {
+pub fn sheet() -> Sheet {
     let p = parts();
-    build_song(
+    build_sheet(
         SONG_BPM,
-        song::Bus {
-            lofi: 0.0,
+        Bus {
+            tape: 0.0,
             echo: 0.2,
             level: 1.15,
         },
-        (SECONDS / 4.0).ceil() as usize,
         &TRACKS,
-        |id| p.of(id).to_vec(),
-    )
+        |id| p.of(id).to_vec())
 }
 
 // ---------------------------------------------------------------- pulse
@@ -615,8 +613,8 @@ engine::follow! {
 pub struct Music;
 
 impl Score for Music {
-    fn song(&self) -> Song {
-        song()
+    fn sheet(&self) -> Sheet {
+        sheet()
     }
 
     fn bars(&self) -> f64 {
@@ -627,8 +625,6 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (at(EVERY, 0.0) / 4.0, at(EVERY + 8.0, 0.0) / 4.0)
     }
-
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
 
     /// A fade in, and out over the last two bars.
     fn gain(&self, beat: f64) -> f32 {
@@ -653,7 +649,7 @@ impl Score for Music {
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts};
 
     fn classes(ids: &[u64], a: f64, b: f64) -> Vec<i32> {
         parts().0.classes(ids, tick(a), tick(b))
@@ -662,9 +658,7 @@ mod tests {
     /// None of the other demos' template sounds.
     #[test]
     fn no_template_instruments() {
-        for (_, _, inst, ..) in TRACKS {
-            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
-        }
+        assert_eq!(off_template("watershed", &TRACKS), [""; 0]);
     }
 
     #[test]
@@ -721,8 +715,8 @@ mod tests {
 
     #[test]
     fn every_part_sounds() {
-        let s = song();
-        assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
+        let s = sheet();
+        assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
         let quiet = silent_parts(
             &s,
             TRACKS.iter().map(|&(id, ..)| {

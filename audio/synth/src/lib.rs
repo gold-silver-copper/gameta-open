@@ -1,5 +1,5 @@
 //! Unified audio engine: immutable songs, effects, real-time mixer,
-//! instruments, tape decks, audio output, and declarative scores.
+//! instruments, tape decks, audio output, and sheets of plain notes.
 
 pub mod song;
 pub mod fx;
@@ -7,7 +7,7 @@ pub mod mixer;
 pub mod instruments;
 pub mod tape;
 pub mod play;
-pub mod score;
+pub mod sheet;
 
 #[cfg(test)]
 #[global_allocator]

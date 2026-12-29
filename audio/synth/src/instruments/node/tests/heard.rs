@@ -423,7 +423,7 @@ fn the_drums_are_heard_as_drums() {
         hat(p.name, &one(Drum::Hat));
         heard_kicks += 1;
     }
-    // The modelled kits and drums, and the drum machine: each piece it has.
+    // The modelled kits and drums: each piece it has.
     let mut choked = 0;
     let mut each = |name: &str, chokes: bool, strike: &Strike<'_>| {
         let one = |w: &str| strike(w, &[(0, w, 0.9)]);
@@ -473,18 +473,10 @@ fn the_drums_are_heard_as_drums() {
             hits.map(|h| heard(k, &h, SECOND / 2))
         });
     }
-    let m = crate::instruments::node::Machine::named("drum machine").unwrap();
-    each("drum machine", false, &|_, strokes| {
-        let hits: Option<Vec<_>> = strokes
-            .iter()
-            .map(|(at, w, v)| hit_named(&m, w).map(|h| (*at, 4_800, h, *v)))
-            .collect();
-        hits.map(|h| heard(&m, &h, SECOND / 2))
-    });
-    // (The storm kits, the drum machine and the modelled kits that have a
-    // kick; the chokes of every modelled kit with an open hat or a kick.)
+    // (The storm kits and the drum kit; its hat's and its kick's choke, and the hat's
+    // that is a drum of its own.)
     assert!(heard_kicks >= 8, "{heard_kicks} kicks heard");
-    assert!(choked >= 8, "{choked} chokes heard");
+    assert!(choked >= 3, "{choked} chokes heard");
 }
 
 /// Struck once and bent down an octave ([`pitched_rows_are_heard_as_said`]).
@@ -749,4 +741,28 @@ fn a_kick_that_clicks_says_so() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// A synth lead struck softer is softer by as much, whatever else its strength does.
+#[test]
+fn a_lead_struck_softer_is_softer() {
+    use crate::instruments::node::band::{SAW_LEAD, SQUARE_LEAD, SUPERSAW_LEAD};
+    use crate::instruments::node::{Band, Supersaws};
+    fn touch<F: Listed<Hit = Tone> + Clone>(row: F, name: &str) {
+        let struck = |vel: f32| {
+            let song = solo(row.clone(), |s, n| {
+                s.note(n, note(1, 0, 24_000, Tone::at(64.0)).velocity(vel))
+            });
+            let x = side(&play(&song, SECOND / 2), 0, SECOND / 2);
+            20.0 * (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32)
+                .sqrt()
+                .log10()
+        };
+        let softer = struck(1.0) - struck(0.355);
+        println!("{name}: {softer:.1} dB softer where it is struck 9 dB softer");
+        assert!((7.5..=10.5).contains(&softer), "{name}: {softer:.1} dB");
+    }
+    touch(Band::new(SAW_LEAD), "saw lead");
+    touch(Band::new(SQUARE_LEAD), "square lead");
+    touch(Supersaws::new(SUPERSAW_LEAD), "supersaw lead");
 }

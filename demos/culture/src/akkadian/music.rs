@@ -1,34 +1,34 @@
 //! Original responses to the seven-string tuning tradition, not transcriptions.
 use crate::akkadian::Panel;
-use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use engine::music::{Parts, Score};
+use synth::sheet::{Bus, Seat, Sheet, Sound, build_sheet};
 
-const LAW: &[TrackSpec] = &[
-    (1, "decree", "horn", -0.2, 0.55, 0.51, true),
-    (2, "assembly", "dark choir", 0.24, 0.65, 0.42, false),
-    (3, "stone", "cello", 0., 0.32, 0.45, false),
-    (4, "seal", "timpani", 0., 0.47, 0.4, false),
-    (5, "stylus", "darbuka", 0.22, 0.26, 0.38, false),
+const LAW: &[Seat] = &[
+    (1, "decree", "horn", -0.2, 0.55, 0.51),
+    (2, "assembly", "dark choir", 0.24, 0.65, 0.397),
+    (3, "stone", "strings", 0., 0.32, 0.45),
+    (4, "seal", "timpani", 0., 0.47, 0.4),
+    (5, "stylus", "darbuka", 0.22, 0.26, 0.38),
 ];
-const WAY: &[TrackSpec] = &[
-    (1, "glaze", "kanun", -0.27, 0.35, 0.52, false),
-    (2, "swifts", "flute", 0.3, 0.51, 0.45, true),
-    (3, "lapis", "strings", 0., 0.4, 0.34, false),
-    (4, "stride", "tapan", -0.12, 0.3, 0.42, false),
-    (5, "claws", "darbuka", 0.23, 0.25, 0.45, false),
-    (6, "gate", "horn", 0., 0.65, 0.43, true),
+const WAY: &[Seat] = &[
+    (1, "glaze", "kanun", -0.27, 0.35, 0.52),
+    (2, "swifts", "flute", 0.3, 0.51, 0.45),
+    (3, "lapis", "strings", 0., 0.4, 0.34),
+    (4, "stride", "tapan", -0.12, 0.3, 0.42),
+    (5, "claws", "darbuka", 0.23, 0.25, 0.45),
+    (6, "gate", "horn", 0., 0.65, 0.43),
 ];
-const SKY: &[TrackSpec] = &[
-    (1, "orbits", "kanun", -0.27, 0.63, 0.44, false),
-    (2, "wind", "bansuri", 0.22, 0.65, 0.5, true),
-    (3, "horizon", "cello", 0., 0.47, 0.45, false),
-    (4, "venus", "bell", 0.38, 0.74, 0.28, false),
-    (5, "eclipse", "gong", 0., 0.73, 0.32, false),
-    (6, "watch", "chant", -0.15, 0.69, 0.37, true),
+const SKY: &[Seat] = &[
+    (1, "orbits", "kanun", -0.27, 0.63, 0.44),
+    (2, "wind", "bansuri", 0.22, 0.65, 0.5),
+    (3, "horizon", "strings", 0., 0.47, 0.45),
+    (4, "venus", "bell", 0.38, 0.74, 0.28),
+    (5, "eclipse", "gong", 0., 0.73, 0.32),
+    (6, "watch", "chant", -0.15, 0.69, 0.334),
 ];
 
 impl Panel {
-    fn ensemble(self) -> (&'static [TrackSpec], f32) {
+    fn ensemble(self) -> (&'static [Seat], f32) {
         match self {
             Self::Law => (LAW, 78.),
             Self::Way => (WAY, 94.),
@@ -38,12 +38,12 @@ impl Panel {
 }
 
 impl Score for Panel {
-    fn song(&self) -> Song {
+    fn sheet(&self) -> Sheet {
         let (tracks, bpm) = self.ensemble();
         let mut p = Parts::default();
-        let doum = stroke("darbuka", "doum");
-        let tek = stroke("darbuka", "tek");
-        let boom = stroke("tapan", "boom");
+        let doum = Sound::Stroke("doum");
+        let tek = Sound::Stroke("tek");
+        let boom = Sound::Stroke("boom");
         for bar in 0..60u32 {
             let at = f64::from(bar) * 4.;
             let reply = bar % 4 >= 2;
@@ -162,14 +162,13 @@ impl Score for Panel {
             }
         }
         p.sort();
-        build_song(
+        build_sheet(
             bpm,
             Bus {
-                lofi: 0.,
+                tape: 0.,
                 echo: 0.14,
                 level: 0.83,
             },
-            60,
             tracks,
             |id| p.of(id).to_vec(),
         )
@@ -180,7 +179,6 @@ impl Score for Panel {
     fn groove(&self) -> (f64, f64) {
         (36., 44.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
     fn gain(&self, beat: f64) -> f32 {
         2.55 * beat.min((240. - beat) / 7.).clamp(0., 1.) as f32
     }
@@ -190,10 +188,10 @@ impl Score for Panel {
 fn every_instrument_plays_in_bounds() {
     use engine::music::BAR;
     for panel in [Panel::Law, Panel::Way, Panel::Sky] {
-        let song = panel.song();
-        assert_eq!(song.tracks.len(), panel.ensemble().0.len());
-        for track in song.tracks {
-            let notes: Vec<_> = track.clips.iter().flat_map(|c| c.notes.iter()).collect();
+        let song = panel.sheet();
+        assert_eq!(song.players.len(), panel.ensemble().0.len());
+        for track in song.players {
+            let notes = track.notes;
             assert!(!notes.is_empty(), "{}", track.name);
             assert!(notes.windows(2).all(|n| n[0].at <= n[1].at));
             assert!(

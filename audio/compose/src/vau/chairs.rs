@@ -127,6 +127,8 @@ pub(super) const CHAIRS: &[Chair] = &[
     // (A dull hat has the 808's clap.)
     ("clap", None, |r| r.is(DRUMS)),
     ("hats", None, |r| r.is(DRUMS) && r.name != "low-clap"),
+    // Somebody beside the kit, with bare hands.
+    ("percussion", None, |r| r.is(&["percussion"])),
     // A rise, a fall, a wind.
     ("riser", None, |r| r.is(&["winds"])),
 ];

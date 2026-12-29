@@ -5,11 +5,13 @@
 //! and a [`Sheet`] is what the app's screen shows of one.
 //!
 //! - [`sound`]: the producer and the device's callback, and their numbers.
+//! - [`lift`]: how the opening of a song asked for is lifted.
 //! - [`route`]: what is asked for, apart from what is written and heard.
 //! - [`conductor`]: the writer's thread and the landing of songs.
 //! - [`live`]: all of it started, for a window to ask and be told.
 
 pub mod conductor;
+pub mod lift;
 pub mod live;
 pub mod route;
 pub mod sound;
@@ -47,6 +49,9 @@ pub trait Sheet: Send + Sync + 'static {
     fn frames_per_bar(&self) -> f64;
     /// Its length in bars.
     fn bars(&self) -> f64;
+    /// Asked for while `last` was at `bar`: how much louder than it is it begins (dB),
+    /// and the bar by which it is as it is again.
+    fn lifted(&self, last: &Self, bar: f64) -> Option<(f32, f64)>;
 }
 
 /// A song written: what the engine plays and what the window draws.

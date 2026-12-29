@@ -27,6 +27,8 @@ pub mod tserkva;
 pub struct Piece {
     pub key: &'static str,
     pub run: fn(std::vec::IntoIter<String>),
+    /// What it plays.
+    pub score: &'static dyn engine::music::Score,
 }
 
 macro_rules! piece {
@@ -34,6 +36,7 @@ macro_rules! piece {
         Piece {
             key: $key,
             run: engine::run_args::<$ty>,
+            score: <$ty as engine::Demo>::SCORE,
         }
     };
 }
@@ -77,3 +80,19 @@ pub const PIECES: [Piece; 36] = [
     piece!("formline", native::Formline),
     piece!("solstice", solstice::Solstice),
 ];
+
+#[cfg(test)]
+mod tests {
+    /// Every player of every piece is in the catalogue and can play what is asked of it.
+    #[test]
+    fn every_sheet_is_playable() {
+        let refused: Vec<String> = super::PIECES
+            .iter()
+            .filter_map(|p| {
+                let song = p.score.sheet().song(engine::music::SR as u32);
+                song.err().map(|e| format!("{}: {e}", p.key))
+            })
+            .collect();
+        assert!(refused.is_empty(), "{refused:#?}");
+    }
+}

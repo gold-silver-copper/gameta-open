@@ -395,7 +395,7 @@ fn every_part_keeps_the_laws_of_a_part() {
     laws("follower", || Follower::new(r), &values::<Follower>(|_| {}));
     laws("ducker", || Ducker::new(r), &values::<Ducker>(|_| {}));
     laws("drive", || Drive::new(r), &values::<Drive>(|v| v[0] = 0.8));
-    laws("width", || Width::new(r), &[1.7, 200.0, 0.5, 0.6]);
+    laws("width", || Width::new(r), &[1.7, 200.0, 0.6]);
     laws("crush", || Crush::new(r), &[6_000.0, 6.0]);
     laws("utility", Utility::default, &[-3.0, 0.3, 0.2]);
     laws("ensemble", || Ensemble::new(r), &values::<Ensemble>(|_| {}));
@@ -775,33 +775,33 @@ fn width_of(v: &[f32], freq: f32, sides: [f32; 2]) -> (f32, [f32; 2]) {
 #[test]
 fn width_splits_where_it_says_and_keeps_the_image() {
     for freq in [20.0, 75.0, 150.0, 300.0, 2_000.0, 16_000.0] {
-        let (_, [l, r]) = width_of(&[1.0, 150.0, 0.0, 1.0], freq, [0.5, 0.0]);
+        let (_, [l, r]) = width_of(&[1.0, 150.0, 1.0], freq, [0.5, 0.0]);
         assert!(
             db(l / 0.5).abs() < 0.02,
             "at 1, {freq} Hz: {} dB",
             db(l / 0.5)
         );
         assert!(r < 1e-6, "at 1, {freq} Hz crossed over: {r}");
-        let (g, _) = width_of(&[1.0, 150.0, 0.0, 1.0], freq, [0.5, -0.5]);
+        let (g, _) = width_of(&[1.0, 150.0, 1.0], freq, [0.5, -0.5]);
         assert!(
             db(g).abs() < 0.02,
             "at 1, the side at {freq} Hz: {} dB",
             db(g)
         );
     }
-    let (g, _) = width_of(&[0.0, 150.0, 0.0, 1.0], 600.0, [0.5, -0.5]);
+    let (g, _) = width_of(&[0.0, 150.0, 1.0], 600.0, [0.5, -0.5]);
     assert!(db(g) < -40.0, "at 0, the side at 600 Hz: {} dB", db(g));
-    let (_, [l, r]) = width_of(&[0.0, 150.0, 0.0, 1.0], 150.0, [1.0, 0.0]);
+    let (_, [l, r]) = width_of(&[0.0, 150.0, 1.0], 150.0, [1.0, 0.0]);
     assert!(l > r, "hard left came out right: {l} left, {r} right");
-    let (g, _) = width_of(&[2.0, 150.0, 0.0, 1.0], 75.0, [0.5, -0.5]);
+    let (g, _) = width_of(&[2.0, 150.0, 1.0], 75.0, [0.5, -0.5]);
     assert!(db(g) < 0.6, "at 2, the side an octave under: {} dB", db(g));
-    let (g, _) = width_of(&[2.0, 150.0, 0.0, 1.0], 37.0, [0.5, -0.5]);
+    let (g, _) = width_of(&[2.0, 150.0, 1.0], 37.0, [0.5, -0.5]);
     assert!(
         db(g) < 0.05,
         "at 2, the side two octaves under: {} dB",
         db(g)
     );
-    let (g, _) = width_of(&[0.5, 150.0, 0.0, 1.0], 150.0, [0.5, -0.5]);
+    let (g, _) = width_of(&[0.5, 150.0, 1.0], 150.0, [0.5, -0.5]);
     assert!(
         db(g) > -3.0,
         "at a half, the side at the crossover: {} dB",
@@ -1747,8 +1747,8 @@ impl<P: Dry> Part for Half<P> {
 }
 
 /// A drive and a width sum coherently with their dry twins. A neutral drive
-/// (drive 0) is its twin bit for bit, and so is a neutral width (width 1, no
-/// widening), so a twin beside either is twice the twin, at the crossover as
+/// (drive 0) is its twin bit for bit, and so is a neutral width (width 1),
+/// so a twin beside either is twice the twin, at the crossover as
 /// everywhere. Half mixed with its twin ([`Half`]), a neutral drive or width
 /// is flat from 20 Hz to 16 kHz within 0.02 dB, the crossover included; at
 /// full drive, and at width 0 and 2, the half mix has no notch at the
@@ -1770,8 +1770,8 @@ fn a_drive_and_a_width_sum_coherently_with_their_dry_twins() {
     let xs: Vec<[f32; 2]> = signal(22, 9_600);
     let mut width = Width::new(RATE);
     let mut twin = width.twin();
-    width.set(&[1.0, 150.0, 0.0, 1.0]);
-    twin.set(&[1.0, 150.0, 0.0, 1.0]);
+    width.set(&[1.0, 150.0, 1.0]);
+    twin.set(&[1.0, 150.0, 1.0]);
     for v in &xs {
         assert_eq!(
             width.run(*v),
@@ -1790,7 +1790,7 @@ fn a_drive_and_a_width_sum_coherently_with_their_dry_twins() {
             "drive, half mixed, at {freq} Hz: {} dB",
             db(g)
         );
-        let g = side_gain_of(wet_width, &[1.0, 150.0, 0.0, 1.0], freq);
+        let g = side_gain_of(wet_width, &[1.0, 150.0, 1.0], freq);
         assert!(
             db(g).abs() < 0.02,
             "width, half mixed, at {freq} Hz: {} dB",
@@ -1811,10 +1811,10 @@ fn a_drive_and_a_width_sum_coherently_with_their_dry_twins() {
         gain_of(wet_drive, &[1.0, 150.0, 0.0], f, 0.001)
     });
     no_notch("width 0, half mixed", &|f| {
-        side_gain_of(wet_width, &[0.0, 150.0, 0.0, 1.0], f)
+        side_gain_of(wet_width, &[0.0, 150.0, 1.0], f)
     });
     no_notch("width 2, half mixed", &|f| {
-        side_gain_of(wet_width, &[2.0, 150.0, 0.0, 1.0], f)
+        side_gain_of(wet_width, &[2.0, 150.0, 1.0], f)
     });
 }
 

@@ -5,7 +5,7 @@ use super::chance;
 use super::eval::{
     Blame, Eval, Here, Names, Op, Param, R, SETTINGS, Section, Stretch, Value, changed, later,
 };
-use super::music::{Event, Length, Music, Pull, Taken, Told, What};
+use super::music::{Air, Event, Length, Music, Palm, Pull, Taken, Told, What};
 use super::read::{At, Form, Node};
 use super::table::Words;
 use super::tape::{self, Read};
@@ -1235,6 +1235,8 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("meter") => ev.song.meter,
         Some("round") => Q::bars(w.round),
         Some("role") => return Ok(word(call, &w.role)),
+        // (Who is being given this; a page's own word where nobody is.)
+        Some("who") => return Ok(word(call, w.who.as_deref().unwrap_or("nobody"))),
         Some("next") => return Ok(word(call, &w.next)),
         Some("chord") => Q::bars(root(&there_, w.now)),
         Some("heat") => fine(w.heat)?,
@@ -2123,13 +2125,51 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// `x`, `o` lighter, `,` a ghost, `3` a roll of three; `|` and spaces say nothing. As long as its
 /// longest line, the others round and round. A cool drummer leaves the
 /// ghosts out.
+/// What a line of a grid strikes: a drum of a kit, or a skin under a hand.
+#[derive(Clone, Copy)]
+enum Struck {
+    Kit(Drum),
+    Hand(Palm),
+}
+
+impl Struck {
+    /// Its place among all there are.
+    fn place(self) -> u64 {
+        match self {
+            Struck::Kit(d) => d as u64,
+            Struck::Hand(p) => 64 + p as u64,
+        }
+    }
+
+    fn at(self, vel: f32, tune: f32, air: Air) -> What {
+        match self {
+            Struck::Kit(drum) => What::Hit {
+                drum,
+                vel,
+                tune,
+                air,
+            },
+            Struck::Hand(stroke) => What::Palm {
+                stroke,
+                vel,
+                tune,
+                air,
+            },
+        }
+    }
+}
+
 fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut lines = Vec::new();
     for l in x {
         let Some([drum, pattern]) = l.list() else {
             return l.fault("a line of a grid is (drum \"x---\")");
         };
-        let Some(which) = drum.word().and_then(drum_named) else {
+        let named = |w| {
+            let hand = || Palm::named(w).map(Struck::Hand);
+            drum_named(w).map(Struck::Kit).or_else(hand)
+        };
+        let Some(which) = drum.word().and_then(named) else {
             return drum.fault(format!("no drum `{drum}`"));
         };
         let Value::Text(t) = ev.eval(pattern, here)? else {
@@ -2170,7 +2210,7 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     } else {
                         ((place * 16 + k as u64) << 3) | j
                     };
-                    chance::dice(ev.song.seed ^ (drum as u64) << 40, slot)
+                    chance::dice(ev.song.seed ^ drum.place() << 40, slot)
                 };
                 // (Never two strokes alike: how hard, and where on the head;
                 // each sub-stroke of a roll gets its own draw.)
@@ -2184,12 +2224,11 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     at: into.blame(node)?,
                     len: one,
                     part: None,
-                    what: What::Hit {
-                        drum,
-                        vel: w.strike(vel * hand * (0.7 + 0.3 * swell)),
-                        tune: (2.4 * w.varied * (own(3) - 0.5)) as f32,
-                        air: w.air(),
-                    },
+                    what: drum.at(
+                        w.strike(vel * hand * (0.7 + 0.3 * swell)),
+                        (2.4 * w.varied * (own(3) - 0.5)) as f32,
+                        w.air(),
+                    ),
                     by: node.at.clone(),
                     light: None,
                     line: None,
@@ -2341,7 +2380,8 @@ fn dynamics(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             (Some(p), None) | (None, Some(p)) => p.1,
             (None, None) => 0.0,
         };
-        if let What::Note { vel, .. } | What::Hit { vel, .. } = &mut e.what {
+        if let What::Note { vel, .. } | What::Hit { vel, .. } | What::Palm { vel, .. } = &mut e.what
+        {
             *vel = (f64::from(*vel) * 10f64.powf(db / 20.0)).clamp(0.02, 1.0) as f32;
         }
     }
@@ -2354,7 +2394,8 @@ fn swell(all: &mut Music) {
     for e in &mut all.events {
         let done = (e.at.to_f64() / len).clamp(0.0, 1.0);
         let by = 10f64.powf(-9.0 * (1.0 - done) / 20.0) as f32;
-        if let What::Note { vel, .. } | What::Hit { vel, .. } = &mut e.what {
+        if let What::Note { vel, .. } | What::Hit { vel, .. } | What::Palm { vel, .. } = &mut e.what
+        {
             *vel *= by;
         }
     }

@@ -28,8 +28,8 @@
 (op another () here
   (hire 'violin 'cello 'trumpet 'viola 'clean 'horn 'flute 'cello 'tonewheels 'viola 'clarinet))
 ; Whoever sits low, so loud; the settings after it, one by one: `(a-low-seat 'bass
-; (whoever 'bass) 4 '(room -18))`. The 808s of a trap drop stand 7 dB over the plain
-; `808-bass` (`own_level`): where one of them is hired here, that is taken off again,
+; (whoever 'bass) 4 '(room -18))`. The 808s of a trap drop stand 6 to 7 dB over the plain
+; `808-bass` (`in-song`, kinds.vau): where one of them is hired here, that is taken off again,
 ; or only `'(less 4)` of it, if that is said first.
 (op a-low-seat (seat 'chair how-loud ...more) here
   (let before (hired '808s))

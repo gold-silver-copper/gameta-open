@@ -7,7 +7,9 @@
 ; takes away players too: the hats, what growls, the wub's second bar, until
 ; there is the sub under far chords; and then the line is as it was. In the
 ; fourth of eight bars something strikes once, `bark`; and from the first calm to
-; the finale it is another that growls back, `snarl`.
+; the finale it is another that growls back, `snarl`. In two songs of three somebody
+; sits beside the kit with bare hands: from the second drop on, silent while the tune
+; is sung, and there again at the end.
 (use "bending")
 (use "seams")
 
@@ -39,6 +41,28 @@
 (op hatless (m) here
   (item-by-item (vau (d k all) there (if (barred m) (hatless d) (if (is (called d) 'hats) '(none) d))) (written-out m here)))
 (op last-of (bar there) here (last-sounding (source bar there) (count (source bar there))))
+; ---- Bare hands beside the kit ----
+; A bar of a hand: its tones, its slaps, its mutes and its taps, each where nothing is
+; struck yet, by the `kit` or by the line before it.
+(op a-bar-by-hand (tones slaps mutes taps kit) here
+  (let deepest (kept-clear tones kit))
+  (let crack (kept-clear slaps '(l ,@kit ,deepest)))
+  (let shut (kept-clear mutes '(l ,@kit ,deepest ,crack)))
+  '(grid (tone ,deepest) (slap ,crack) (mute ,shut) (tap ,(kept-clear taps '(l ,@kit ,deepest ,crack ,shut)))))
+(op kept-clear (steps others) here
+  (eval '(join ,@(item-by-item (vau (c k all) there (if (taken-at others k) "-" c)) (letters steps))) here))
+(op taken-at (others k) here
+  (< 0 (eval '(+ 0 ,@(each o (count others) (- 1 (is (nth (letters (nth others o)) k) "-")))) here)))
+; Four bars: one, an answer, one again, and a turn that runs on.
+; (The snare of the fourth is another from the second drop on.)
+(op a-hands-bars (kit fourth-bar) here
+  (let tones (pick "---x------x-----" "------x---x-----" "---x--x-------x-" "--x---x-----x---"))
+  (let taps (pick "-o---o-o-o---o--" "--o-o--o---o-o-o" "-o-oo----o-oo---" "---oo-o--o--o-o-"))
+  (let one (a-bar-by-hand tones (pick "-------------x--" "-----x----------" "--------------x-") "----------------" taps kit))
+  '(seq ,one
+    ,(a-bar-by-hand tones (pick "----x--------x--" "-------x------x-" "-----x-----x----") (pick "-----------x----" "-x--------------" "---------x------") taps kit)
+    ,one
+    ,(a-bar-by-hand "---x------------" (pick "----------x---x-" "-----------x--x-" "-----x-------x--") "-------x--------" (pick "----oo-o-ooo-oo-" "--o-oo-o-oo-ooo-" "-oo--o---ooo-o-o") '(l ,@kit ,fourth-bar))))
 (op a-key (tonic) here '(key ,tonic ,(pick 'minor 'dorian 'phrygian 'dorian)))
 
 ; ---- The line ----
@@ -130,8 +154,13 @@
   (let the-tune (a-theme))
   (let turn (between 1 6))
   (let first-chords (eval '(four-of ,the-tune ,turn 0) here))
+  (let the-kicks (a-few-kicks))
+  (let the-snare (a-snare))
+  (let fourth-bar (pick "--------X-----o-" "--------X---o---" "----o---X-------"))
+  (let hands (pick 'two 'two 0))
+  (let beside-it (if (is hands 'two) '(l (joined-by (skin (loop palms)))) '(l)))
   (let let-go-of '(rewrite riff (next-of airs) (standing-on way)))
-  (let singing '(several (rewrite sway ,(nth sways 1)) (rewrite drop (hotter 0.04) (joined-by (lead (loop (free theme)))))))
+  (let singing '(several (rewrite sway ,(nth sways 1)) (rewrite drop (hotter 0.04) ,@(if (is hands 'two) '(l (left-by skin)) '(l)) (joined-by (lead (loop (free theme)))))))
   (let journey (a-tune-away 'four-of the-tune turn first-chords (one-that-moves (pick '(l (in-bar 2 (moved 3)) (in-bar 3 mirrored)) '(l (in-bar 3 (moved 3)) (in-bar 2 (moved 3))) '(l (in-bar 3 (moved 2)) (in-bar 3 (moved 3))) '(l (in-bar 2 mirrored) (in-bar 3 (moved 3)))) 1 the-tune '(past ,the-tune))))
   (let elsewhere '(l ,@(nth journey 1) (rewrite drop (given-to growl snarl) (barks-at ,@(nth places 2)))))
   (let further (nth journey 2))
@@ -139,8 +168,8 @@
   (let wide '(section 8 quiet ,(nearly 0.41) (over way) (held (loop (low way))) (keys (loop skank)) (lead (loop (free theme)))))
   (let wide-and-down wide)
   (let rested '(section 4 still ,(nearly 0.29) (over way) (held (loop way))))
-  (let turning '(l (rewrite skank turned-round) (rewrite patter retrograde)))
-  (let first-air '(l (rewrite beats (in-bar 4 (snared ,(pick "--------X-----o-" "--------X---o---" "----o---X-------")))) ,let-go-of (rewrite drop (hotter 0.02) (joined-by (held (loud -6 (loop (low way)))))) drop))
+  (let turning '(l (rewrite skank turned-round) (rewrite patter retrograde) ,@(if (is hands 'two) '(l (rewrite palms (traded 2 3))) '(l))))
+  (let first-air '(l (rewrite beats (in-bar 4 (snared ,fourth-bar))) ,let-go-of (rewrite drop (hotter 0.02) (joined-by (held (loud -6 (loop (low way))))) ,@beside-it) drop))
   (let sung-air '(l ,let-go-of ,@singing drop))
   (let one-air '(l ,let-go-of (rewrite drop (left-by keys)) drop))
   ; (The hats go and what growls; then the wub's second bar and the keys; and
@@ -186,11 +215,12 @@
       (phrase shout ,(pick '(tune (8 2)) '(tune (5 1) (8 1)) '(tune (3 3/2) (1 1/2)) '(tune (- 1/2) (8 3/2))))
       (phrase skank (pulse ,(pick "----x-----------|------------x---" "------x---------|----x-----------" "----x-----------|------x---------" "------------x---|----x-----------" "------x---------|------------x---" "----x-----------|--------------x-") way))
       (phrase beat
-        (grid (kick ,(a-few-kicks))
-              (snare ,(a-snare))
+        (grid (kick ,the-kicks)
+              (snare ,the-snare)
               (ghost ,(pick "------------o---" "----o-----------" "--------------o-" "-----o----------"))
               (hats ,(pick "x-------x-------" "----x-------x---" "x-----x---------" "--x-------x-----"))))
-      (phrase beats (seq beat beat beat beat)))
+      (phrase beats (seq beat beat beat beat))
+      ,@(if (is hands 'two) '(l (phrase palms ,(a-hands-bars '(l ,the-kicks ,the-snare) fourth-bar))) '(l)))
     '(climb (phrase tap (grid (snare "X---------------") (tom2 "X---------------")))
       (section 4 rise ,(nearly 0.5) (over way) ,@(a-long-ramp)) ,(an-edge))
     '(section 8 full ,(nearly 0.77) (over way)
@@ -207,8 +237,9 @@
           (pan ,(pick 0 0.15 -0.15)) (room ,(between -12 -5)) (echo ,(between -18 -10)))
         (held ,(hire 'trombone 'pipes 'tonewheels 'supersaw-pad 'bowed-low 'air-pads 'darkpad 'pad 'pipe-pad 'dark-pads 'horn) (level ,(between -8 -5)) (room ,(between -7 -3)))
         (keys ,(hire 'grand 'pipes 'harpsichord 'tonewheels 'music-box 'clavinet 'epiano 'marimba 'worn-keys 'vibes 'clean-keys 'saw-pluck) (hands block) (level ,(between -4 -1)) (pan ,(pick 0.15 -0.15 0.18)) (room ,(between -10 -5)) (echo ,(between -14 -8)))
+        ,@(if (is hands 'two) '(l (skin ,(whoever 'percussion) (level ,(between -1 1)) (pan ,(pick 0.3 -0.3 0.22)) (room ,(between -12 -8)))) '(l))
         (wind noise (level ,(between -8 -5)) (room ,(between -12 -6))))
     '(home (rewrite riff as-written)
       (rewrite beats as-written)
-      (rewrite drop as-written (hotter 0.02) (barks-at ,@(nth places 3)) (joined-by (held (loud -6 (loop (low way))))) (joined-by (lead (loop (free theme)))))))
+      (rewrite drop as-written (hotter 0.02) (barks-at ,@(nth places 3)) (joined-by (held (loud -6 (loop (low way))))) (joined-by (lead (loop (free theme)))) ,@beside-it)))
     (deep-seams))))
