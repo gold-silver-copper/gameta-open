@@ -27,3 +27,27 @@ test-group = "gpu-serial"
 filter = "package(universe)"
 test-group = "gpu-serial"
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# What a pull request is asked: all of ci's but the laws that ask everything
+# there is (hundreds of songs of a style, every link of every lens), which took
+# most of the time. Before a release all are asked, by profile ci.
+# Whoever writes a law that takes minutes names its family here.
+[profile.quick]
+inherits = "ci"
+default-filter = '''
+not (
+    (package(compose) & test(/^vau::tests::growing::[a-z#]+::(second|third|fourth|fifth|sixth|seventh|eighth)$/))
+    | (package(compose) & test(/^vau::tests::seams::[a-z#]+::/))
+    | (package(compose) & test(/^vau::tests::rewriting::shapes::all_that_is_turned_/))
+    | (package(compose) & test(/^vau::tests::(flaws|forms|worlds_a|worlds_b)::/))
+    | (package(compose) & test(/^vau::tests::engine::(every_style_|a_song_built_ahead_)/))
+    | (package(compose) & test(/^vau::tests::genres_[ab]::([a-z_]+_told_apart_|a_loud_close_|genres_b_trap_marks_)/))
+    | (package(compose) & test(/^vau::tests::hands::[a-z_]+_holds?_(its|their)_chords$/))
+    | (package(compose) & test(/^vau::tests::splicing::(nobody_left_alone_|what_is_to_come_|[a-z]+_and_[a-z]+_hold_)/))
+    | (package(compose) & test(/^vau::tests::(raggacore::nobody_in_three_hundred_|sound::drums_vary_|sounds::eight_songs_)/))
+    | (package(vau) & test(/^tests::(followed::|silent_players_read_zero|unfolded_expanded_rows)/))
+    | (package(universe) & test(/_part_[0-9]+_of_16$/))
+    | (package(universe) & test(/::(the_census_only_shrinks|every_lens_runs_finite_|every_corner_of_every_lens_|no_row_is_scored_|no_caption_or_note_shows_|a_switch_sent_)/))
+    | (package(universe-math) & test(/^math::calculus::tests::the_table_finds_f/))
+)
+'''

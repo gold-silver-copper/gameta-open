@@ -39,6 +39,7 @@ jobs:
       run_clippy: ${{ steps.scope.outputs.run_clippy }}
       run_tests: ${{ steps.scope.outputs.run_tests }}
       shards: ${{ steps.scope.outputs.shards }}
+      profile: ${{ steps.scope.outputs.profile }}
     steps:
       - name: Detect affected shards
         id: scope
@@ -49,6 +50,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_SHARDS: ${{ inputs.shards }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PUSHED: ${{ github.event.before }}...${{ github.sha }}
         run: |
           import json, os, subprocess, sys
 
@@ -90,11 +92,23 @@ jobs:
 
           VAU = [s for s in ALL_SHARDS if s.startswith("audio-vau-")]
 
+          # A pull request and a push are asked the quick laws (.config/nextest.toml),
+          # which need one job where all of them need many. A release is asked
+          # all, by hand: gh workflow run ci.yml -f shards=all
+          def quick(shard):
+              if shard.startswith("universe-"):
+                  return "universe"
+              if shard.startswith(("audio-vau-", "audio-pattern-")):
+                  return "compose"
+              return shard
+
           event = os.environ["EVENT_NAME"]
           shards = []
           run_clippy = True
+          profile = "quick"
 
           if event == "workflow_dispatch":
+              profile = "ci"
               raw = os.environ.get("INPUT_SHARDS", "all").strip()
               if raw == "all":
                   shards = list(ALL_SHARDS)
@@ -111,13 +125,13 @@ jobs:
                   if missing and len(missing) < len(VAU) and "some" not in words:
                       sys.exit(f"::error::without {', '.join(missing)}: ask for audio-vau, or say 'some' too")
                   shards = [s for s in ALL_SHARDS if s in asked]
-          elif event == "pull_request":
+          else:
               repo = os.environ["REPO"]
-              pr = os.environ["PR_NUMBER"]
-              out = subprocess.check_output(
-                  ["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/files", "--jq", ".[].filename"],
-                  text=True,
-              )
+              if event == "pull_request":
+                  asked = [f"repos/{repo}/pulls/{os.environ['PR_NUMBER']}/files", "--jq", ".[].filename"]
+              else:
+                  asked = [f"repos/{repo}/compare/{os.environ['PUSHED']}", "--jq", ".files[].filename"]
+              out = subprocess.check_output(["gh", "api", "--paginate", *asked], text=True)
               files = [f.strip() for f in out.splitlines() if f.strip()]
               print("Changed files:", files)
 
@@ -135,7 +149,7 @@ jobs:
                   elif f == "Cargo.lock":
                       saw_lock = True
                   elif f.startswith((".github/workflows/", ".config/")):
-                      picked.update(["engine", "gunfight-sim", "gunfight-app"])
+                      picked.update(["engine", "gunfight-sim", "gunfight-app", "apps-vau", "compose", "universe"])
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
@@ -143,8 +157,9 @@ jobs:
                       picked.update(["games-a", "film"])
                   elif f.startswith(("audio/dsp/", "audio/synth/")):
                       # (By their Cargo.toml all the others play through these, the
-                      # engine too, by its stage.)
-                      picked.update(set(ALL_SHARDS) - {"physics-shapes-world", "gunfight-sim"})
+                      # engine too, by its stage. The universe only plays clips: that it
+                      # still compiles, clippy says.)
+                      picked.update(s for s in ALL_SHARDS if not s.startswith(("physics-", "gunfight-sim", "universe-")))
                   elif f.startswith("audio/"):
                       picked.add("audio")
                   elif f.startswith(("physics/", "shapes/", "world/")):
@@ -172,13 +187,13 @@ jobs:
               if saw_lock and not picked:
                   picked.update(["engine", "physics-shapes-world", "gunfight-sim", "gunfight-app"])
 
-              shards = [s for s in ALL_SHARDS if s in picked]
-          else:
-              # push to main: run full workspace verification
-              shards = list(ALL_SHARDS)
+              # (GitHub names at most 300 files of a push: with so many, all of it.)
+              if event == "push" and len(files) >= 300:
+                  picked = set(ALL_SHARDS)
+              shards = sorted({quick(s) for s in picked})
 
           print("run_clippy:", run_clippy)
-          print("shards:", shards)
+          print("shards:", shards, "profile:", profile)
           parts = sum(s in VAU for s in shards)
           if parts:
               level = "notice" if parts == len(VAU) else "warning"
@@ -187,6 +202,7 @@ jobs:
               out.write(f"run_clippy={'true' if run_clippy else 'false'}\n")
               out.write(f"run_tests={'true' if shards else 'false'}\n")
               out.write(f"shards={json.dumps(shards)}\n")
+              out.write(f"profile={profile}\n")
 
   rules:
     name: Workspace Rules
@@ -277,66 +293,78 @@ jobs:
 
       - name: Run ${{ matrix.shard }} tests
         shell: bash
+        env:
+          NEXTEST_PROFILE: ${{ needs.plan.outputs.profile }}
         run: |
           set -euo pipefail
           case "${{ matrix.shard }}" in
             engine)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p seed -p stage -p surf -p ui -p view -p window -p work -p gpu -p tui
               ;;
             audio)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p dsp -p synth
+              ;;
+            compose)
+              cargo nextest run -p compose
               ;;
             audio-pattern-[12])
               part="${{ matrix.shard }}"
-              cargo nextest run --profile ci -p compose -E 'not test(/^vau::/)' \
+              cargo nextest run -p compose -E 'not test(/^vau::/)' \
                 --partition "count:${part#audio-pattern-}/2"
               ;;
             audio-vau-*)
               part="${{ matrix.shard }}"
-              cargo nextest run --profile ci -p compose -E 'test(/^vau::/)' \
+              cargo nextest run -p compose -E 'test(/^vau::/)' \
                 --partition "count:${part#audio-vau-}/10"
               ;;
             physics-shapes-world)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p vehicles -p voxphys -p walk -p xpbd \
                 -p architecture -p gothic -p mesh -p world
               ;;
             gunfight-sim)
-              cargo nextest run --profile ci -p gunfight-sim
+              cargo nextest run -p gunfight-sim
               ;;
             gunfight-app)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p gunfight-sound -p gunfight -p gunfight-draw
               ;;
             games-a)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p antarctica \
                 -p fjell
               ;;
             cathedra-1)
-              cargo nextest run --profile ci -p cathedra --partition hash:1/2
+              cargo nextest run -p cathedra --partition hash:1/2
               ;;
             cathedra-2)
-              cargo nextest run --profile ci -p cathedra --partition hash:2/2
+              cargo nextest run -p cathedra --partition hash:2/2
               ;;
             games-b)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p wgsl2rs -p world_cpu -p world_gen \
                 -p wingwild -p fractal-surf
               ;;
             demos-skywatch)
-              cargo nextest run --profile ci --lib \
+              cargo nextest run --lib \
                 -p skyfeeds -p skywatch -p culture -p demos
-              cargo nextest run --profile ci --bin demos -p demos
+              cargo nextest run --bin demos -p demos
               ;;
             apps)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p desk -p night-radio -p substrate-lab -p wardrobe
               ;;
             apps-vau)
-              cargo nextest run --profile ci -p vau -p radio
+              cargo nextest run -p vau -p radio
+              ;;
+            universe)
+              cargo nextest run \
+                -p atlas-format \
+                -p universe -p universe-biology -p universe-chemistry \
+                -p universe-core -p universe-math -p universe-physics -p universe-psychology \
+                -p universe-sociology -p xtask -p universe-app
               ;;
             universe-*)
               # (Its long checks take every core and run one at a time: a part
@@ -344,7 +372,7 @@ jobs:
               # spread; by hash two of six parts got most, and by slice the
               # long ones, neighbours by name, would be together.)
               part="${{ matrix.shard }}"
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p atlas-format \
                 -p universe -p universe-biology -p universe-chemistry \
                 -p universe-core -p universe-math -p universe-physics -p universe-psychology \
@@ -352,7 +380,7 @@ jobs:
                 --partition "count:${part#universe-}/8"
               ;;
             film)
-              cargo nextest run --profile ci \
+              cargo nextest run \
                 -p film \
                 -E 'not (package(film) & test(gpu_tests))'
               ;;
