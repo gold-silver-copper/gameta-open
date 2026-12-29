@@ -1,51 +1,14 @@
 name: Remote Build/Test
 
+# A one-off: how long every test takes; never merged.
 on:
   workflow_dispatch:
-    inputs:
-      mode:
-        description: "Command mode: test, clippy, check, release-build, or run (a binary, in release; what it writes is kept as an artifact)"
-        required: true
-        default: "test"
-        type: choice
-        options:
-          - test
-          - clippy
-          - check
-          - release-build
-          - run
-      packages:
-        description: "Space- or comma-separated crate names (e.g. 'gunfight' or 'gunfight-sim,gunfight-sound')"
-        required: true
-        default: "gunfight"
-      filter:
-        description: "Optional cargo-nextest filter expression (e.g. 'test(c2_live_fouling)' or 'binary(acceptance)')"
-        required: false
-        default: ""
-      bin:
-        description: "mode=run: the binary of the (one) package to run (e.g. 'cellist'), or 'example:NAME' for one of its examples"
-        required: false
-        default: ""
-      args:
-        description: "mode=run: its arguments, space-separated; it runs in an empty directory 'out', so a bare file name lands in the artifact (e.g. 'prelude.wav --report')"
-        required: false
-        default: ""
-      partition:
-        description: "mode=test: run only this part of the tests, e.g. 'count:1/4' (the four together run each once)"
-        required: false
-        default: ""
-      include_ignored:
-        description: "Also run #[ignore] tests when mode=test"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: never
-  RUSTC_COLOR: never
   NEXTEST_COLOR: never
   CARGO_INCREMENTAL: "0"
   RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
@@ -53,115 +16,29 @@ env:
   LP_NUM_THREADS: "1"
 
 jobs:
-  run:
-    name: Remote ${{ inputs.mode }} (${{ inputs.packages }})
+  times:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: vau-1, args: "-p compose --partition count:1/5" }
+          - { name: vau-2, args: "-p compose --partition count:2/5" }
+          - { name: vau-3, args: "-p compose --partition count:3/5" }
+          - { name: vau-4, args: "-p compose --partition count:4/5" }
+          - { name: vau-5, args: "-p compose --partition count:5/5" }
+          - { name: audio, args: "-p dsp -p synth" }
+          - { name: apps-vau, args: "-p vau -p radio" }
+          - { name: universe-1, args: "-p atlas-format -p universe -p universe-biology -p universe-chemistry -p universe-core -p universe-math -p universe-physics -p universe-psychology -p universe-sociology -p xtask -p universe-app --partition count:1/4" }
+          - { name: universe-2, args: "-p atlas-format -p universe -p universe-biology -p universe-chemistry -p universe-core -p universe-math -p universe-physics -p universe-psychology -p universe-sociology -p xtask -p universe-app --partition count:2/4" }
+          - { name: universe-3, args: "-p atlas-format -p universe -p universe-biology -p universe-chemistry -p universe-core -p universe-math -p universe-physics -p universe-psychology -p universe-sociology -p xtask -p universe-app --partition count:3/4" }
+          - { name: universe-4, args: "-p atlas-format -p universe -p universe-biology -p universe-chemistry -p universe-core -p universe-math -p universe-physics -p universe-psychology -p universe-sociology -p xtask -p universe-app --partition count:4/4" }
     steps:
       - uses: actions/checkout@v7
-
-      - name: Install Linux audio/input/TLS/headless-Vulkan libraries & mold linker
-        run: |
+      - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            mold pkg-config libasound2-dev libudev-dev libssl-dev \
-            libvulkan1 mesa-vulkan-drivers ${{ inputs.mode == 'run' && 'flac' || '' }}
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-
-      - name: Install cargo-nextest
-        if: inputs.mode == 'test'
-        uses: taiki-e/install-action@nextest
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: v3-remote-${{ inputs.mode }}
-          shared-key: remote-${{ inputs.mode }}
-          cache-on-failure: true
-
-      - name: Run remote ${{ inputs.mode }}
-        shell: bash
-        env:
-          MODE: ${{ inputs.mode }}
-          RAW_PACKAGES: ${{ inputs.packages }}
-          FILTER: ${{ inputs.filter }}
-          PARTITION: ${{ inputs.partition }}
-          INCLUDE_IGNORED: ${{ inputs.include_ignored }}
-          BIN: ${{ inputs.bin }}
-          RUN_ARGS: ${{ inputs.args }}
-        run: |
-          set -euo pipefail
-          pkg_args=()
-          for pkg in ${RAW_PACKAGES//,/ }; do
-            [ -n "$pkg" ] && pkg_args+=("-p" "$pkg")
-          done
-          if [ "${#pkg_args[@]}" -eq 0 ]; then
-            echo "No packages specified" >&2
-            exit 1
-          fi
-
-          case "$MODE" in
-            test)
-              extra=()
-              if [ "$INCLUDE_IGNORED" = "true" ]; then
-                extra+=("--run-ignored" "all")
-              fi
-              if [ -n "$FILTER" ]; then
-                extra+=("-E" "$FILTER")
-              fi
-              if [ -n "$PARTITION" ]; then
-                extra+=("--partition" "$PARTITION")
-              fi
-              cargo nextest run --profile ci "${pkg_args[@]}" "${extra[@]}"
-              ;;
-            clippy)
-              cargo clippy --no-deps --all-targets "${pkg_args[@]}" -- -D warnings
-              ;;
-            check)
-              cargo check --all-targets "${pkg_args[@]}"
-              ;;
-            release-build)
-              cargo build --locked --release "${pkg_args[@]}"
-              ;;
-            run)
-              if [ -z "$BIN" ]; then
-                echo "mode=run needs a bin" >&2
-                exit 1
-              fi
-              case "$BIN" in
-                example:*)
-                  name="${BIN#example:}"
-                  cargo build --locked --release "${pkg_args[@]}" --example "$name"
-                  exe="../target/release/examples/$name"
-                  ;;
-                *)
-                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
-                  exe="../target/release/$BIN"
-                  ;;
-              esac
-              mkdir -p out
-              # (Its arguments as words, never through a shell.)
-              read -r -a run_args <<< "$RUN_ARGS"
-              (cd out && "$exe" "${run_args[@]}" | tee log.txt)
-              # Sound is kept as FLAC: a tenth of the size, the same samples.
-              for wav in out/*.wav; do
-                [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
-              done
-              ls -l out
-              ;;
-            *)
-              echo "Unknown mode: $MODE" >&2
-              exit 1
-              ;;
-          esac
-
-      - name: Keep what it wrote
-        if: inputs.mode == 'run'
-        uses: actions/upload-artifact@v4
-        with:
-          name: run-out
-          path: out/
-          retention-days: 14
+          sudo apt-get install -y --no-install-recommends mold pkg-config libasound2-dev libudev-dev libssl-dev libvulkan1 mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@nextest
+      - run: cargo nextest run --profile ci --status-level pass --final-status-level none ${{ matrix.args }}
