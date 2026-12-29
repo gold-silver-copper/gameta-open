@@ -14,6 +14,7 @@ mod music;
 mod sim;
 mod timeline;
 
+use crate::shared::terrain::{Region, region};
 use engine::Demo;
 use engine::clock::Clock;
 use engine::gfx::Gpu;
@@ -34,7 +35,7 @@ pub struct Watershed {
 struct Loaded {
     rivers: data::Rivers,
     elevation: (Vec<f32>, [u32; 2]),
-    region: data::Region,
+    region: Region,
     rain: Vec<data::Seg>,
 }
 
@@ -71,7 +72,7 @@ impl Demo for Watershed {
             let elevation = s.spawn(data::elevation);
             let (lat, lon, _) = data::DETAIL;
             let (z, n, dz) = CLOSE_UP;
-            let region = s.spawn(move || data::region(lat, lon, z, n, dz));
+            let region = s.spawn(move || region(lat, lon, z, n, Some(dz)));
             let j = |what: &str| format!("{what} failed to load");
             (
                 rivers.join().map_err(|_| j("HydroRIVERS")),

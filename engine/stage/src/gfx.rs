@@ -920,35 +920,6 @@ pub fn halves(data: &[f32]) -> Vec<u8> {
     out
 }
 
-/// Copies `tex` into `buf` (stride `row`) and returns its mapped bytes.
-pub fn read_texture(
-    gpu: &Gpu,
-    tex: &wgpu::Texture,
-    buf: &wgpu::Buffer,
-    size: [u32; 2],
-    row: u32,
-) -> Result<Vec<u8>, String> {
-    let mut enc = gpu.device.create_command_encoder(&Default::default());
-    enc.copy_texture_to_buffer(
-        tex.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: buf,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(row),
-                rows_per_image: Some(size[1]),
-            },
-        },
-        wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        },
-    );
-    gpu.queue.submit([enc.finish()]);
-    read_buffer(&gpu.device, buf)
-}
-
 /// Maps `buf` and copies its bytes out.
 pub fn read_buffer(device: &wgpu::Device, buf: &wgpu::Buffer) -> Result<Vec<u8>, String> {
     let slice = buf.slice(..);
@@ -1647,12 +1618,6 @@ impl Renderer {
     /// The scene's and the post passes' shares of [`Renderer::gpu_ms`].
     pub fn gpu_split_ms(&self) -> Option<[f32; 2]> {
         self.gpu_split
-    }
-
-    /// GPU milliseconds the last frame took, if the GPU keeps timestamps.
-    /// Waits for the GPU.
-    pub fn last_gpu_ms(&self) -> Option<f32> {
-        self.last_gpu_split_ms().map(|[a, b]| a + b)
     }
 
     /// The last frame's scene and post milliseconds. Waits for the GPU.

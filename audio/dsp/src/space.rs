@@ -6,8 +6,7 @@
 //! What a microphone hears of a player is three things:
 //!
 //! - the direct sound: later by the distance over the speed of sound,
-//!   quieter by one over the distance, and by what the microphone's pattern
-//!   makes of the direction it comes from;
+//!   and quieter by one over the distance (a microphone hears all round alike);
 //! - the early reflections: the same sound by way of the floor, the walls
 //!   and the ceiling. A wall is a mirror, so a path that struck it is a
 //!   straight path from the player's image behind it (the image-source
@@ -54,8 +53,7 @@
 //! ([`Space::late_from`]). At the microphones it is a diffuse field: alike
 //! in both at low frequencies and unrelated at high, crossing over where
 //! the spacing is about a third of a wavelength (the reverb's two sides
-//! are unrelated; the right microphone is given the left's lows); a
-//! cardioid hears a third of its power.
+//! are unrelated; the right microphone is given the left's lows).
 //!
 //! **Where its laws hold.** The tail is the room's average: it is as loud
 //! wherever anyone stands. The images are not: by a wall or in a corner
@@ -331,93 +329,20 @@ impl Room {
     }
 }
 
-/// What a microphone hears of each direction.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Pattern {
-    /// All round alike.
-    Omni,
-    /// In front in full, to the side half (6 dB less), behind nothing.
-    Cardioid,
-}
-
-impl Pattern {
-    /// The share of it that hears pressure (all round); the rest hears the
-    /// direction.
-    fn round(self) -> f32 {
-        match self {
-            Pattern::Omni => 1.0,
-            Pattern::Cardioid => 0.5,
-        }
-    }
-
-    /// What it hears of a sound from every direction at once, in power,
-    /// against one that hears all round.
-    pub fn diffuse(self) -> f32 {
-        let a = self.round();
-        a * a + (1.0 - a) * (1.0 - a) / 3.0
-    }
-}
-
-/// A microphone: where it is, which way it faces, and its pattern.
+/// A microphone: where it is. It hears all round alike.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mic {
     pub at: [f32; 3],
-    /// The way it faces (any length; one with none faces away from the
-    /// wall behind it).
-    pub aim: [f32; 3],
-    pub pattern: Pattern,
 }
 
 impl Mic {
-    /// One that hears all round, at `at`.
-    pub fn omni(at: [f32; 3]) -> Mic {
-        Mic {
-            at,
-            aim: [0.0, 1.0, 0.0],
-            pattern: Pattern::Omni,
-        }
-    }
-
-    /// A cardioid at `at` facing `aim`.
-    pub fn cardioid(at: [f32; 3], aim: [f32; 3]) -> Mic {
-        Mic {
-            at,
-            aim,
-            pattern: Pattern::Cardioid,
-        }
-    }
-
-    /// A spaced pair: two that hear all round, `apart` metres from each
-    /// other across the room, about `middle`.
+    /// A spaced pair, `apart` metres from each other across the room, about `middle`.
     pub fn spaced(middle: [f32; 3], apart: f32) -> [Mic; 2] {
         let [x, y, z] = middle;
-        [-0.5, 0.5].map(|side| Mic::omni([x + side * apart, y, z]))
+        [-0.5, 0.5].map(|side| Mic {
+            at: [x + side * apart, y, z],
+        })
     }
-
-    /// The microphone as the room has it: inside it, its aim one long.
-    fn ear(&self, room: &Room) -> Ear {
-        let long = dot(self.aim, self.aim).sqrt();
-        let aim = if long.is_finite() && long > 1e-6 {
-            self.aim.map(|a| a / long)
-        } else {
-            [0.0, 1.0, 0.0]
-        };
-        Ear {
-            at: within(self.at, room.size),
-            aim,
-            round: self.pattern.round(),
-            diffuse: self.pattern.diffuse(),
-        }
-    }
-}
-
-/// A microphone in its room.
-#[derive(Clone, Copy, Debug)]
-struct Ear {
-    at: V,
-    aim: V,
-    round: f32,
-    diffuse: f32,
 }
 
 /// A player's image behind the surfaces a path struck: where it is, given
@@ -499,28 +424,21 @@ struct Lay {
     flat: bool,
 }
 
-/// The path from a player at `from`, by way of `image`, to `ear`: its
-/// delay in samples and its level by band.
-fn path(lay: &Lay, image: &Image, from: V, ear: &Ear) -> (f32, [f32; BANDS]) {
+/// The path from a player at `from`, by way of `image`, to a microphone at
+/// `ear`: its delay in samples and its level by band.
+fn path(lay: &Lay, image: &Image, from: V, ear: V) -> (f32, [f32; BANDS]) {
     if lay.flat {
         let level = if image.struck == 0 { 1.0 } else { 0.0 };
         return (1.0, [level; BANDS]);
     }
     let turned = zip3(image.sign, from, |s, p| s * p);
     let seen = zip3(turned, image.shift, |p, s| p + s);
-    let way = sub(seen, ear.at);
+    let way = sub(seen, ear);
     let far = dot(way, way).sqrt();
     let d = far.max(LEAST);
-    // (A player at the microphone's own place is in front of it.)
-    let toward = if far > 1e-6 {
-        dot(way, ear.aim) / far
-    } else {
-        1.0
-    };
-    let level = (ear.round + (1.0 - ear.round) * toward) / d;
     let mut gain = image.keeps;
     for (g, air) in gain.iter_mut().zip(lay.air) {
-        *g *= level * (-air * d).exp();
+        *g *= 1.0 / d * (-air * d).exp();
     }
     ((d / SOUND * lay.rate).clamp(1.0, lay.most), gain)
 }
@@ -625,11 +543,11 @@ crate::restored! {
 impl Source {
     /// Its paths for where it stands: at once, or glided to over `steps`
     /// samples.
-    fn lay(&mut self, lay: &Lay, images: &[Image], ears: &[Ear; 2], steps: Option<u32>) {
+    fn lay(&mut self, lay: &Lay, images: &[Image], ears: &[V; 2], steps: Option<u32>) {
         let (pairs, _) = self.taps.as_chunks_mut::<2>();
         for (pair, image) in pairs.iter_mut().zip(images) {
             for (tap, ear) in pair.iter_mut().zip(ears) {
-                let (delay, gain) = path(lay, image, self.at, ear);
+                let (delay, gain) = path(lay, image, self.at, *ear);
                 match steps {
                     Some(steps) => tap.aim(delay, gain, steps as f32),
                     None => tap.put(delay, gain),
@@ -742,14 +660,10 @@ crate::restored! {
         gain: [f32; BANDS],
         feed: Join,
         /// The left microphone hears one side of the reverb; the right hears
-        /// the other with its lows given way to the first's (as much of them
-        /// as `alike` says), so the two are as alike as a diffuse field is at
-        /// two places, and as loud.
-        alike: f32,
+        /// the other with its lows given way to the first's, so the two are as
+        /// alike as a diffuse field is at two places, and as loud.
         same: Pole,
         other: Shelf,
-        /// What each microphone's pattern hears of a diffuse field.
-        level: [f32; 2],
         /// The decay times it was set to (s), and when it begins (s).
         decay: [f32; BANDS],
         from: f32,
@@ -791,7 +705,7 @@ fn tail(rate: f32, decay: f32, size: f32) -> Option<(f64, f64)> {
 
 impl Late {
     /// The tail of `room` for `ears`, after `count` images a player.
-    fn new(rate: f32, room: &Room, ears: &[Ear; 2], count: usize) -> Option<Late> {
+    fn new(rate: f32, room: &Room, ears: &[V; 2], count: usize) -> Option<Late> {
         let [low, mid, high] = room.decay();
         // (Surfaces that absorb everything send nothing back to make a
         // tail of.)
@@ -838,10 +752,10 @@ impl Late {
         let damp = ((1.0 - high_used / mid_used) / 0.875).clamp(0.0, 1.0);
         let bass = (low_used / mid_used).clamp(0.2, 2.0);
         reverb.set(&[mid_used, damp, bass, wait, 0.0, 20.0, 0.0, size]);
-        // How alike the two hear a diffuse field: at one place, as their
-        // patterns and aims say; apart, less the higher the frequency.
+        // How alike the two hear a diffuse field: at one place, quite; apart,
+        // less the higher the frequency.
         let [a, b] = ears;
-        let between = sub(a.at, b.at);
+        let between = sub(*a, *b);
         let apart = dot(between, between).sqrt();
         let turn = if apart > 1e-4 {
             (HALF_ALIKE * SOUND / apart).min(0.45 * rate)
@@ -849,17 +763,12 @@ impl Late {
             0.45 * rate
         };
         let k = (PI * turn / rate).tan();
-        let turned = (1.0 - a.round) * (1.0 - b.round) * dot(a.aim, b.aim) / 3.0;
-        let both = a.round * b.round + turned;
-        let alike = (both / (a.diffuse * b.diffuse).sqrt()).clamp(0.0, 1.0);
         Some(Late {
             reverb,
             gain,
             feed: Join::new(rate),
-            alike,
             same: Pole::new(rate, turn),
-            other: Shelf::new(k, (1.0 - alike * alike).sqrt(), 1.0),
-            level: [a.diffuse.sqrt(), b.diffuse.sqrt()],
+            other: Shelf::new(k, 0.0, 1.0),
             decay,
             from: wait + begins,
         })
@@ -869,9 +778,7 @@ impl Late {
     fn run(&mut self, x: f32) -> [f32; 2] {
         let fed = self.feed.run(self.gain.map(|g| g * x));
         let [u, v] = self.reverb.run([fed, fed]);
-        let shared = self.alike * self.same.run(u) + self.other.run(v);
-        let [left, right] = self.level;
-        [u * left, shared * right]
+        [u, self.same.run(u) + self.other.run(v)]
     }
 
     fn quiet(&self) -> bool {
@@ -922,7 +829,7 @@ crate::restored! {
     #[derive(Clone, Debug)]
     pub struct Space {
         room: Room,
-        ears: [Ear; 2],
+        ears: [V; 2],
         images: Vec<Image>,
         sources: Vec<Source>,
         lay: Lay,
@@ -962,7 +869,7 @@ impl Space {
         let room = room.held();
         let order = order.min(MOST_ORDER);
         let images = images(&room, order);
-        let ears = mics.map(|mic| mic.ear(&room));
+        let ears = mics.map(|mic| within(mic.at, room.size));
         let [w, d, h] = room.size;
         // (No path of so many reflections is longer than that many rooms
         // corner to corner, and one more.)
@@ -1248,4 +1155,4 @@ impl Space {
     }
 }
 
-crate::restore_copy!(Room, Ear, Image, Lay, Tap, Pole, Join, Shelf);
+crate::restore_copy!(Room, Image, Lay, Tap, Pole, Join, Shelf);

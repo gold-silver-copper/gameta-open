@@ -273,7 +273,7 @@ fn densest(genre: &'static str, numbers: impl Iterator<Item = u64>) -> (Page, f6
 fn dense_playback_does_not_flash_a_quarter_screen_more_than_three_times_a_second() {
     for genre in GENRES {
         let (page, at) = densest(genre, 58000..58010);
-        check_window(genre, page, at, false);
+        check_window(Selection::Genre(genre), page, at, false);
     }
 }
 
@@ -287,7 +287,7 @@ fn no_style_flashes_a_quarter_screen() {
                 for (_, number) in super::styles(genre) {
                     for unfolded in [false, true] {
                         let (page, at) = densest(genre, std::iter::once(number));
-                        check_window(genre, page, at, unfolded);
+                        check_window(Selection::Genre(genre), page, at, unfolded);
                     }
                 }
             });
@@ -302,17 +302,17 @@ fn unfolded_breakcore_does_not_flash_a_quarter_screen() {
         74009, 74048, 74025, 74015, 74052, 74039, 74055, 74028, 74031, 74013,
     ] {
         let (page, at) = densest("breakcore", std::iter::once(number));
-        check_window("breakcore", page, at, true);
+        check_window(Selection::Genre("breakcore"), page, at, true);
     }
 }
 
-fn check_window(genre: &'static str, page: Page, at: f64, unfolded: bool) {
+pub(super) fn check_window(selection: Selection, page: Page, at: f64, unfolded: bool) {
     let mut terminal = Terminal::new(TestBackend::new(COLS as u16, ROWS as u16)).unwrap();
     let area = pixels(Rect::new(0, 0, COLS as u16, ROWS as u16));
     let [r, g, b, _] = gpu::rgb(ink::PAPER).encoded();
     let paper = lum([r, g, b]);
 
-    let mut view = View::new(Selection::Genre(genre), Arc::new(page));
+    let mut view = View::new(selection, Arc::new(page));
     view.unfolded = unfolded;
     let step = view.page.bars / (view.page.seconds() * FPS as f64);
     let mut screen = Screen::new();

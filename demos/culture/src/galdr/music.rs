@@ -450,7 +450,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, off_template, peak, render_slice, rms, silent_parts, tick};
+    use engine::music::{SR, off_template, peak, render_slice, rms, silent_players, tick};
 
     #[test]
     fn length_and_tempo() {
@@ -497,15 +497,7 @@ mod tests {
     #[test]
     fn every_part_sounds() {
         let s = sheet();
-        let quiet = silent_parts(
-            &s,
-            TRACKS.iter().map(|&(id, ..)| {
-                (id, parts().of(id).first().map(|n| f64::from(n.at) / f64::from(T) - 0.02))
-            }),
-            2.0,
-            0.001,
-            rms,
-        );
+        let quiet = silent_players(&s, 2.0, 0.001, rms);
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 

@@ -594,7 +594,7 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{SR, T, off_template, peak, render_sheet, rms, silent_parts};
+    use engine::music::{SR, T, off_template, peak, render_sheet, rms, silent_players};
 
     fn quiet() -> Busy {
         Busy {
@@ -686,15 +686,7 @@ mod tests {
         let p = compose(&busy_sky());
         let s = sheet_of(&p);
         assert_eq!(s.players.len(), TRACKS.len(), "every instrument exists");
-        let quiet = silent_parts(
-            &s,
-            TRACKS.iter().map(|&(id, ..)| {
-                (id, p.of(id).first().map(|n| f64::from(n.at) / f64::from(T) - 0.02))
-            }),
-            2.0,
-            0.002,
-            rms,
-        );
+        let quiet = silent_players(&s, 2.0, 0.002, rms);
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
         let buf = render_sheet(&s, 110.0, 8.0);
         let peak = peak(&buf);

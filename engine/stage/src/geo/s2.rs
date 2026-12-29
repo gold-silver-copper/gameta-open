@@ -93,13 +93,6 @@ impl Streamed {
         )
     }
 
-    /// A new source for a raster layer (the next radar frame); its windows
-    /// fill again as the tiles arrive.
-    pub fn set_pyramid(&mut self, pyramid: &'static Pyramid<Image>) {
-        self.source = Box::new(move |_, _, _| pyramid);
-        self.max_zoom = pyramid.max_zoom;
-    }
-
     /// Black Marble's city lights on the night side, from a few hundred km
     /// across down to the street. `exposure` is the lights' gain.
     pub fn lights(gpu: &Gpu, geo: &GeoGpu) -> Streamed {

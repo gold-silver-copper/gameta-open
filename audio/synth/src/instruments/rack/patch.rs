@@ -83,7 +83,6 @@ const fn vib(rate: f32, depth: f32, delay: f32) -> Vibrato {
 
 // ---- The synths' rows ([`crate::instruments::node::synth`]) ----
 
-/// a small reedy mouth instrument, bends up into each note.
 pub const HARMONICA: SynthPreset<Fm> = SynthPreset {
     name: "harmonica",
     family: Family::FreeReed,
@@ -108,7 +107,6 @@ pub const HARMONICA: SynthPreset<Fm> = SynthPreset {
     mono: true,
 };
 
-/// a buzzing Indian string instrument, glides between notes.
 pub const SITAR: SynthPreset<Fm> = SynthPreset {
     name: "sitar",
     family: Family::Jawari,
@@ -131,7 +129,6 @@ pub const SITAR: SynthPreset<Fm> = SynthPreset {
     mono: true,
 };
 
-/// a round synth low end with a hard start, held while pressed.
 pub const BASS: SynthPreset<Fm> = SynthPreset {
     name: "bass",
     family: Family::Synth,
@@ -151,7 +148,6 @@ pub const BASS: SynthPreset<Fm> = SynthPreset {
     mono: true,
 };
 
-/// a big wooden double bass, plucked: a soft thump that fades.
 pub const UPRIGHT: SynthPreset<Fm> = SynthPreset {
     name: "upright",
     family: Family::Plucked,
@@ -171,7 +167,6 @@ pub const UPRIGHT: SynthPreset<Fm> = SynthPreset {
     mono: true,
 };
 
-/// a bright synth note that snaps on and fades with a shimmer.
 pub const PLUCK: SynthPreset<Fm> = SynthPreset {
     name: "pluck",
     family: Family::Synth,
@@ -191,7 +186,6 @@ pub const PLUCK: SynthPreset<Fm> = SynthPreset {
     mono: false,
 };
 
-/// a bowed string section, slow attack, wide and warm.
 pub const STRINGS: SynthPreset<Wave> = SynthPreset {
     name: "strings",
     family: Family::Bowed,
@@ -207,7 +201,6 @@ pub const STRINGS: SynthPreset<Wave> = SynthPreset {
     mono: false,
 };
 
-/// a bright chiming wash: quick to sound, long to fade.
 pub const GLASS: SynthPreset<Wave> = SynthPreset {
     name: "glass",
     family: Family::Synth,
@@ -222,7 +215,6 @@ pub const GLASS: SynthPreset<Wave> = SynthPreset {
     mono: false,
 };
 
-/// a very low hum with enough edge to hear on small speakers.
 pub const SUB: SynthPreset<Wave> = SynthPreset {
     name: "sub",
     family: Family::Synth,
@@ -235,7 +227,6 @@ pub const SUB: SynthPreset<Wave> = SynthPreset {
     mono: true,
 };
 
-/// a very low hum with more buzz on top, held for the note.
 pub const SUBBASS: SynthPreset<Wave> = SynthPreset {
     name: "subbass",
     family: Family::Synth,
@@ -248,7 +239,6 @@ pub const SUBBASS: SynthPreset<Wave> = SynthPreset {
     mono: true,
 };
 
-/// a squelchy, resonant synth bass that glides between notes.
 pub const ACID: SynthPreset<Acid> = SynthPreset {
     name: "acid",
     family: Family::Synth,

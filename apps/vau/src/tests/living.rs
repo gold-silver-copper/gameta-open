@@ -5,15 +5,13 @@
 use crate::band::{Selection, Tune};
 use crate::page::{Page, diff_versions};
 use crate::read::Read;
-use crate::view::{Row, View, ink};
+use crate::view::{Row, View};
 use compose::vau::{GENRES, Piece, Version};
-use gpu::{Paint, Shape};
 use std::sync::Arc;
 use tui::ratatui::Terminal;
 use tui::ratatui::backend::TestBackend;
 use tui::ratatui::buffer::Buffer;
 use tui::ratatui::layout::Rect;
-use tui::ratatui::style::{Color, Modifier};
 
 fn living_page(number: u64) -> (Piece, Page) {
     let piece = compose::vau::living(number).unwrap_or_else(|e| panic!("living {number}: {e}"));
@@ -673,219 +671,20 @@ fn living_layout_changes_at_most_five_per_second_and_stays_in_bounds() {
     }
 }
 
-// Mirror of the photosensitivity law in `tests/flash.rs` for living songs
-// (folded and unfolded) across active rewrite windows.
+/// Living songs do not flash, folded and unfolded, over the first scenes that are
+/// written anew.
 #[test]
-fn living_playback_passes_photosensitivity_flash_law_folded_and_unfolded() {
-    const FPS: usize = 60;
-    const SECONDS: usize = 20;
-    const COLS: usize = 100;
-    const ROWS: usize = 34;
-    const X: usize = window::font::ADVANCE;
-    const Y: usize = window::font::LINE;
-    const STRIDE: usize = 5;
-    const WIDTH: usize = (COLS * X).div_ceil(STRIDE);
-    const HEIGHT: usize = (ROWS * Y).div_ceil(STRIDE);
-    const AREA: usize = WIDTH * HEIGHT;
-
-    #[derive(Clone, Copy, Default)]
-    struct Sample {
-        low: f32,
-        high: f32,
-        changes: u64,
-    }
-    impl Sample {
-        fn see(&mut self, y: f32, first: bool) -> bool {
-            if first {
-                self.low = y;
-                self.high = y;
-            }
-            if self.low.is_finite() {
-                self.low = self.low.min(y);
-            }
-            if self.high.is_finite() {
-                self.high = self.high.max(y);
-            }
-            let up = self.low < 0.8 && y - self.low >= 0.10;
-            let down = y < 0.8 && self.high - y >= 0.10;
-            if up {
-                self.low = f32::INFINITY;
-                self.high = y;
-            }
-            if down {
-                self.high = f32::NEG_INFINITY;
-                self.low = y;
-            }
-            self.changes = ((self.changes << 1) | u64::from(up || down)) & ((1 << FPS) - 1);
-            self.changes.count_ones() >= 8
-        }
-    }
-
-    fn lum([r, g, b]: [f32; 3]) -> f32 {
-        let dec = |c: f32| {
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * dec(r) + 0.7152 * dec(g) + 0.0722 * dec(b)
-    }
-
-    fn tri([[x, y], [u, v], [s, t]]: [[f32; 2]; 3], [a, b, c]: [f32; 3], px: f32, py: f32) -> f32 {
-        let (dx, dy) = (px - x, py - y);
-        let (ux, uy, sx, sy) = (u - x, v - y, s - x, t - y);
-        let det = ux * sy - uy * sx;
-        if det.abs() < f32::EPSILON {
-            return 0.0;
-        }
-        let p = (dx * sy - dy * sx) / det;
-        let q = (dy * ux - dx * uy) / det;
-        if p >= 0. && q >= 0. && p + q <= 1. {
-            a * (1. - p - q) + b * p + c * q
-        } else {
-            0.
-        }
-    }
-
-    let pixels = |r: Rect| {
-        gpu::Rect::new(
-            f32::from(r.x) * X as f32,
-            f32::from(r.y) * Y as f32,
-            f32::from(r.width) * X as f32,
-            f32::from(r.height) * Y as f32,
-        )
-    };
-    let area = pixels(Rect::new(0, 0, COLS as u16, ROWS as u16));
-    let [r, g, b, _] = gpu::rgb(ink::PAPER).encoded();
-    let paper = lum([r, g, b]);
-
+fn living_songs_do_not_flash_a_quarter_screen_where_they_are_rewritten() {
     for number in [81000u64, 81001] {
-        let (_, page) = living_page(number);
-        let page = Arc::new(page);
-        let step = page.bars / (page.seconds() * FPS as f64);
-        // Start just before the first multi-phrase rewrite so several rewrites occur inside the 20s window.
-        let at = page
-            .phrases
-            .iter()
-            .flat_map(|p| p.versions.iter().skip(1))
-            .map(|v| (v.anim_start - 0.5).max(0.0))
-            .fold(f64::INFINITY, f64::min);
-        let at = if at.is_finite() { at } else { 0.0 };
-
         for unfolded in [false, true] {
-            let mut term = Terminal::new(TestBackend::new(COLS as u16, ROWS as u16)).unwrap();
-            let mut view = View::new(Selection::Any, page.clone());
-            view.unfolded = unfolded;
-            view.player_levels = vec![1.; view.page.players.len()];
-            view.level = 1.;
-            let mut px_buf = vec![0.0f32; AREA];
-            let mut samples = vec![Sample::default(); AREA];
-
-            let layer = |px_buf: &mut [f32], paint: &Paint| {
-                let first = |p: f32| (p / STRIDE as f32 - 0.5).ceil().max(0.0) as usize;
-                let center = |i: usize| (i as f32 + 0.5) * STRIDE as f32;
-                for batch in &paint.batches {
-                    for mark in &paint.marks[batch.start..batch.end] {
-                        let [r, g, b, _] = mark.color;
-                        let light = lum([r, g, b]);
-                        let mut left = f32::INFINITY;
-                        let mut top = left;
-                        let mut right = f32::NEG_INFINITY;
-                        let mut bottom = right;
-                        for [x, y] in mark.corners() {
-                            left = left.min(x);
-                            top = top.min(y);
-                            right = right.max(x);
-                            bottom = bottom.max(y);
-                        }
-                        let rect = gpu::Rect::new(left, top, right - left, bottom - top)
-                            .intersect(&batch.clip);
-                        for row in first(rect.y)..first(rect.bottom()).min(HEIGHT) {
-                            for col in first(rect.x)..first(rect.right()).min(WIDTH) {
-                                let (x, y) = (center(col), center(row));
-                                let alpha = match mark.shape {
-                                    Shape::Rect(_) => mark.color[3],
-                                    Shape::Tri(v) => tri(v, [mark.color[3]; 3], x, y),
-                                    Shape::Shaded(v, c) => tri(v, c.map(|rgba| rgba[3]), x, y),
-                                };
-                                let p = &mut px_buf[row * WIDTH + col];
-                                *p += (light - *p) * alpha;
-                            }
-                        }
-                    }
-                }
-            };
-
-            let text = |px_buf: &mut [f32], view: &View, buf: &Buffer| {
-                let start = |p: i32| ((STRIDE / 2) as i32 - p).rem_euclid(STRIDE as i32);
-                for foreground in [false, true] {
-                    for (index, cell) in buf.content.iter().enumerate() {
-                        let ch = cell.symbol().chars().next().unwrap_or(' ');
-                        if foreground && ch == ' ' {
-                            continue;
-                        }
-                        let Color::Rgb(r, g, b) = (if foreground { cell.fg } else { cell.bg })
-                        else {
-                            continue;
-                        };
-                        let light = lum([r, g, b].map(|c| f32::from(c) / 255.));
-                        let col = index % COLS;
-                        let row = index / COLS;
-                        let [dx, dy] = view
-                            .nudge(col as u16, row as u16)
-                            .map(|n| (n as f32 / 8.).round_ties_even() as i32);
-                        let x = (col * X) as i32 + dx;
-                        let y = (row * Y) as i32 + dy;
-                        let bold = cell.modifier.contains(Modifier::BOLD);
-                        let glyph = window::font::glyph(ch);
-                        for j in (start(y)..Y as i32).step_by(STRIDE) {
-                            for i in (start(x)..X as i32).step_by(STRIDE) {
-                                let ink_px = |i: i32| {
-                                    glyph
-                                        .get((j - 1) as usize)
-                                        .and_then(|s| s.as_bytes().get(i as usize))
-                                        == Some(&b'#')
-                                };
-                                if foreground && !(ink_px(i) || bold && ink_px(i - 1)) {
-                                    continue;
-                                }
-                                let (ax, ay) = (x + i, y + j);
-                                if ax >= 0 && ay >= 0 {
-                                    let (a, b) = (ax as usize / STRIDE, ay as usize / STRIDE);
-                                    if a < WIDTH && b < HEIGHT {
-                                        px_buf[b * WIDTH + a] = light;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            };
-
-            for f in 0..SECONDS * FPS {
-                view.bar = at + f as f64 * step;
-                view.listen(1. / FPS as f32);
-                let frame = term.draw(|fr| view.draw(fr)).unwrap();
-                let mut below = Paint::new(area, 1.);
-                let mut above = Paint::new(area, 1.);
-                view.under(&pixels, &mut below);
-                view.over(&pixels, &mut above);
-                px_buf.fill(paper);
-                layer(&mut px_buf, &below);
-                text(&mut px_buf, &view, frame.buffer);
-                layer(&mut px_buf, &above);
-                let count: usize = samples
-                    .iter_mut()
-                    .zip(&px_buf)
-                    .map(|(s, &y)| usize::from(s.see(y, f == 0)))
-                    .sum();
-                assert!(
-                    count * 4 < AREA,
-                    "living {number} unfolded={unfolded} bar {:.3}: {count}/{AREA} samples flashing",
-                    view.bar
-                );
-            }
+            let (_, page) = living_page(number);
+            // (From just before the first phrase that is said another way.)
+            let first = (page.phrases.iter())
+                .flat_map(|p| p.versions.iter().skip(1))
+                .map(|v| (v.anim_start - 0.5).max(0.0))
+                .fold(f64::INFINITY, f64::min);
+            let at = if first.is_finite() { first } else { 0.0 };
+            super::flash::check_window(Selection::Any, page, at, unfolded);
         }
     }
 }

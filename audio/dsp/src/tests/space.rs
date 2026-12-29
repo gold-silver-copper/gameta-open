@@ -262,8 +262,12 @@ fn space_given_wild_input_and_places_stays_finite() {
     };
     for room in [Room::LIVE, Room::BOOTH, wild_room] {
         let mics = [
-            Mic::cardioid([f32::NAN, 1.0, 1.0], [0.0, 0.0, 0.0]),
-            Mic::omni([1e9, -1e9, 0.5]),
+            Mic {
+                at: [f32::NAN, 1.0, 1.0],
+            },
+            Mic {
+                at: [1e9, -1e9, 0.5],
+            },
         ];
         let places = [[1.0, 1.0, 1.0], [f32::NAN, 9e9, -4.0], [0.5, 0.5, 0.5]];
         let mut space = Space::new(RATE, room, mics, &places, 2);
@@ -393,23 +397,6 @@ fn space_player_to_one_side_is_sooner_and_louder_there_and_mirrors() {
     // The tail is the room's, as strong on either side.
     let (l, r) = sides(&here, |h| h.late);
     assert!(db(rms(&l) / rms(&r)).abs() < 1.5);
-}
-
-/// "A cardioid: in front in full, to the side half, behind nothing."
-#[test]
-fn space_cardioid_turned_away_hears_the_direct_sound_less() {
-    let (mic, at) = ([3.0, 1.0, 1.5], [3.0, 3.0, 1.5]);
-    let heard = |aim: [f32; 3]| {
-        let mics = [Mic::cardioid(mic, aim), Mic::omni(mic)];
-        let mut space = Space::new(RATE, dead(), mics, &[at], 2);
-        level(&mut space, RATE, Heard::all)
-    };
-    let [toward, all_round] = heard([0.0, 2.0, 0.0]);
-    let [sideways, _] = heard([1.0, 0.0, 0.0]);
-    let [away, _] = heard([0.0, -1.0, 0.0]);
-    assert!((toward / all_round - 1.0).abs() < 0.01);
-    assert!((db(toward / sideways) - 6.02).abs() < 0.05);
-    assert!(db(toward / away) > 60.0, "{}", db(toward / away));
 }
 
 /// "Seconds its sound takes to fall 60 dB, by band: Eyring's": the fall

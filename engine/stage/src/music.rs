@@ -585,6 +585,18 @@ pub fn silent_parts(
     quiet
 }
 
+/// [`silent_parts`] of every player of `sheet`, each from just before their first note.
+pub fn silent_players(
+    sheet: &Sheet,
+    duration_seconds: f64,
+    min_level: f32,
+    measure: impl FnMut(&[f32]) -> f32,
+) -> Vec<(u64, f32)> {
+    let first = |notes: &[Note]| notes.first().map(|n| f64::from(n.at) / f64::from(T) - 0.02);
+    let parts = sheet.players.iter().map(|p| (p.id, first(&p.notes)));
+    silent_parts(sheet, parts, duration_seconds, min_level, measure)
+}
+
 /// Renders `duration_seconds` of `score` from `seek_seconds` and returns its [`Spectrum`].
 pub fn render_spectrum(
     score: &'static dyn Score,

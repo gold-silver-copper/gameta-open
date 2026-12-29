@@ -4,6 +4,7 @@
 //! populated places, CelesTrak's Starlink elements and the seafloor off
 //! Bilbao from Mapzen's Terrarium tiles.
 
+use crate::shared::terrain::{tile_lat, tile_x, tile_y};
 use engine::data::{Cache, get_range, store};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -373,18 +374,6 @@ pub struct Seafloor {
 pub const FLOOR_ZOOM: u32 = 10;
 /// The block: north-west and south-east corners (lat, lon).
 pub const FLOOR_BOUNDS: ((f64, f64), (f64, f64)) = ((44.95, -5.15), (43.2, -2.7));
-
-fn tile_x(lon: f64, n: f64) -> f64 {
-    (lon + 180.0) / 360.0 * n
-}
-fn tile_y(lat: f64, n: f64) -> f64 {
-    let l = lat.to_radians();
-    (1.0 - (l.tan() + 1.0 / l.cos()).ln() / std::f64::consts::PI) * 0.5 * n
-}
-fn tile_lat(y: f64, n: f64) -> f64 {
-    let k = std::f64::consts::PI * (1.0 - 2.0 * y / n);
-    k.sinh().atan().to_degrees()
-}
 
 impl Seafloor {
     /// Local metres (x east, z south) of (lat, lon), on the mosaic's own

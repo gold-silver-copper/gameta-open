@@ -448,28 +448,6 @@ impl Surface {
         );
         Ok(())
     }
-
-    /// A new ramp for a scalar field.
-    pub fn set_ramp(&mut self, gpu: &Gpu, ramp: &Ramp) {
-        let (lo, hi) = ramp.range();
-        self.u.p[0] = lo;
-        self.u.p[1] = hi;
-        self.t1 = own(
-            gpu,
-            "ramp",
-            [256, 1],
-            wgpu::TextureFormat::Rgba8UnormSrgb,
-            &ramp.bake(),
-        );
-        self.group = Self::group(
-            gpu,
-            &self.layout,
-            &self.buf,
-            &self.t0,
-            &self.t1,
-            &self.sampler,
-        );
-    }
 }
 
 impl GeoLayer for Surface {

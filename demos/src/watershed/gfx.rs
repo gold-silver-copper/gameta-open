@@ -5,7 +5,8 @@
 //! The camera, clock and Sun are the engine's view at group 0; each
 //! pipeline's own settings are group 1.
 
-use crate::watershed::data::{Region, Seg};
+use crate::shared::terrain::Region;
+use crate::watershed::data::Seg;
 use bytemuck::{Pod, Zeroable};
 use engine::assets;
 pub use engine::gfx::LogoU;
