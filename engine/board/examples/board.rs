@@ -104,7 +104,20 @@ impl Toy {
             news: vec!["The four powers mobilise.".into()],
             stroke: Vec::new(),
         };
-        for _ in 0..60 {
+        // Each power begins with the land about its towns.
+        let [n, south, w, e] = BOUNDS;
+        for (i, s) in toy.strength.iter_mut().enumerate() {
+            let (x, y) = (i % SIZE[0] as usize, i / SIZE[0] as usize);
+            let lat = n + (south - n) * (y as f64 + 0.5) / f64::from(SIZE[1]);
+            let lon = w + (e - w) * (x as f64 + 0.5) / f64::from(SIZE[0]);
+            for (_, tlat, tlon, power) in TOWNS {
+                let km = earth::distance_km((lat, lon), (tlat, tlon)) as f32;
+                if let Some(v) = s.get_mut(power) {
+                    *v += 14.0 * (-km / 260.0).exp();
+                }
+            }
+        }
+        for _ in 0..40 {
             toy.day();
         }
         toy.day = 0;
@@ -134,7 +147,7 @@ impl Toy {
                 Some(i + w),
             ];
             let here = self.land.get(i) == Some(&true);
-            let (flow, keep) = if here { (0.23, 0.994) } else { (0.16, 0.93) };
+            let (flow, keep) = if here { (0.23, 0.9985) } else { (0.16, 0.93) };
             let foes: f32 = now.iter().sum();
             for (p, v) in now.iter_mut().enumerate() {
                 let sum: f32 = beside
@@ -143,7 +156,7 @@ impl Toy {
                     .sum();
                 let was = *v;
                 *v += (sum - 4.0 * was) * flow;
-                *v = (*v * keep - (foes - was) * 0.02).max(0.0);
+                *v = (*v * keep - (foes - was) * 0.012).max(0.0);
             }
         }
     }
@@ -358,16 +371,15 @@ impl Board for Toy {
             return;
         }
 
-        let mut r = ui.panel(Rect::new(12.0, 12.0, 290.0, 292.0));
+        let mut r = ui.panel(Rect::new(12.0, 12.0, 290.0, 260.0));
         ui.heading(r.take_top(32.0), &format!("Day {}", self.day));
         r.take_top(8.0);
         let shown = format!("{:.0}x", (self.speed * 4.0).round());
         ui.slider(r.take_top(44.0), "Speed", self.speed, &shown, Act::Speed);
         let on = |b: bool| if b { State::On } else { State::Plain };
         let globe = now.view.target().proj == Projection::Globe;
-        // (The hand is the kit's: the game sees it in its events.)
         for (label, state, act) in [
-            ("Draw attacks", State::Plain, Act::Draw),
+            ("Draw attacks", on(now.hand == Hand::Draw), Act::Draw),
             ("Globe", on(globe), Act::Globe),
             ("Countries", on(self.countries), Act::Countries),
             ("Help", on(self.help), Act::Help),
@@ -467,22 +479,26 @@ frames 90
 shot 6-close
 cursor #Living
 mouse tap left
-cursor #Globe
 frames 2
+cursor #Globe
 mouse tap left
-frames 60
+frames 70
 shot 7-morph
 frames 120
-cursor @30,0
-wheel 0 -30
-frames 60
-wheel 0 -30
-frames 60
+cursor 960 640
+wheel 0 -8
+frames 90
+wheel 0 -8
+frames 90
 shot 8-globe
+cursor #Paper
+mouse tap left
+frames 2
+shot 9-paper-globe
 cursor #Help
 mouse tap left
 frames 10
-shot 9-help
+shot 10-help
 status
 ";
 

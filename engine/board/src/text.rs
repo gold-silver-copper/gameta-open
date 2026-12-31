@@ -207,6 +207,17 @@ impl Paint {
         size * 1.28
     }
 
+    /// Where a line's top must be for its capitals to stand in the middle of
+    /// a box from `y`, `h` high.
+    pub fn centred(&self, y: f32, h: f32, size: f32, face: Face) -> f32 {
+        let px = self.px(size);
+        let ascent = self
+            .fonts
+            .face(face)
+            .map_or(0.0, |f| f.as_scaled(PxScale::from(px)).ascent());
+        y + h * 0.5 + size * 0.31 - ascent / self.scale
+    }
+
     /// `s` with its line's top left at (x, y); its width.
     pub fn text(&mut self, x: f32, y: f32, s: &str, size: f32, face: Face, c: Color) -> f32 {
         let px = self.px(size);
