@@ -52,7 +52,7 @@ fn held(uv: vec2<f32>) -> Held {
     return Held(mix(smooth_at(a0, uv), smooth_at(a1, uv), L.how.x), mix(smooth_at(b0, uv), smooth_at(b1, uv), L.how.x));
 }
 
-fn of(h: Held, i: i32) -> f32 {
+fn part(h: Held, i: i32) -> f32 {
     if (i < 4) { return h.a[i]; }
     return h.b[i - 4];
 }
@@ -85,7 +85,7 @@ fn soft(p: vec2<f32>) -> f32 {
     var most = -1.0;
     var next = -1.0;
     for (var i = 0; i < 8; i = i + 1) {
-        let v = of(h, i);
+        let v = part(h, i);
         if (v > most) { second = first; next = most; first = i; most = v; }
         else if (v > next) { second = i; next = v; }
     }
@@ -98,8 +98,8 @@ fn soft(p: vec2<f32>) -> f32 {
     let down = (L.bounds.x - L.bounds.y) / n.y * 111.2 * 1.4;
     let across = (L.bounds.w - L.bounds.z) / n.x * 111.2 * 1.4 * max(sqrt(1.0 - g.y * g.y), 0.05);
     let slope = length(vec2<f32>(
-        (of(e, first) - of(e, second) - of(w, first) + of(w, second)) / across,
-        (of(u, first) - of(u, second) - of(s, first) + of(s, second)) / down));
+        (part(e, first) - part(e, second) - part(w, first) + part(w, second)) / across,
+        (part(u, first) - part(u, second) - part(s, first) + part(s, second)) / down));
     let there = smoothstep(0.1, 0.3, most);
     // Kilometres, then pixels, to the line where two powers balance.
     let km = select(1e6, (most - next) / max(slope, 1e-6), next > 0.02);
