@@ -143,7 +143,7 @@ impl Style {
         grid_ink: 0.0,
         night: 0.8,
         air: 0x6fb0ff,
-        air_glow: 0.9,
+        air_glow: 0.6,
         bloom: 0.15,
         vignette: 0.15,
     };
@@ -437,8 +437,8 @@ struct Full { @builtin(position) pos: vec4<f32>, @location(0) at: vec2<f32> };
 // What is round the map; round the globe, its air.
 @fragment fn fs_back(in: Full) -> @location(0) vec4<f32> {
     let closest = length(cross(eng.eye.xyz, ray(in.at)));
-    let glow = exp(-max(closest - 1.0, 0.0) * 22.0) * step(1.0, closest) * GEO.proj.w * S.air.w;
-    return vec4<f32>(S.back.rgb + S.air.rgb * glow * 0.8, 1.0);
+    let glow = exp(-max(closest - 1.0, 0.0) * 45.0) * step(1.0, closest) * GEO.proj.w * S.air.w;
+    return vec4<f32>(S.back.rgb + S.air.rgb * glow * 0.6, 1.0);
 }
 
 @vertex fn vs_base(@builtin(vertex_index) vi: u32) -> Surf { return surface(vi, 0.0); }
@@ -463,7 +463,8 @@ struct Full { @builtin(position) pos: vec4<f32>, @location(0) at: vec2<f32> };
     let steep = vec2<f32>(east, north) / (cell * 2000.0) * 14.0 * pow(cell / 9.8, 0.5);
     let n = normalize(vec3<f32>(-steep, 1.0));
     let light = normalize(vec3<f32>(-0.62, 0.62, 0.62));
-    let shade = (dot(n, light) - light.z) * S.high.w;
+    // (By the poles the grid's cells are slivers and its slopes are none.)
+    let shade = (dot(n, light) - light.z) * S.high.w * (1.0 - smoothstep(1.36, 1.46, abs(lat)));
 
     let grain = (fbm(g * 90.0, 4) * 0.6 + fbm(g * 700.0, 3) * 0.4 * (1.0 - smoothstep(2.0, 8.0, kpp))) * S.snow.w;
 
@@ -521,7 +522,7 @@ struct Full { @builtin(position) pos: vec4<f32>, @location(0) at: vec2<f32> };
     c = mix(c, c * vec3<f32>(0.10, 0.14, 0.26), shadow);
     c = c + vec3<f32>(0.35, 0.13, 0.03) * exp(-pow(sun / 0.07, 2.0)) * S.hill.w * 0.25;
     let edge_on = 1.0 - sat(dot(in.up, normalize(eng.eye.xyz - in.up)));
-    c = mix(c, S.air.rgb, pow(edge_on, 4.0) * GEO.proj.w * S.air.w * (1.0 - shadow * 0.8));
+    c = mix(c, S.air.rgb, pow(edge_on, 5.0) * GEO.proj.w * S.air.w * (1.0 - shadow * 0.8));
     return vec4<f32>(c, 1.0);
 }
 ";

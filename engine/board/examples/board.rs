@@ -54,6 +54,10 @@ enum Act {
     Town(usize),
 }
 
+fn power(i: usize) -> (&'static str, u32) {
+    POWERS.get(i % 4).copied().unwrap_or_default()
+}
+
 const LOOKS: [(&str, Style, Theme); 4] = [
     ("Night", Style::NIGHT, Theme::NIGHT),
     ("Paper", Style::PAPER, Theme::PAPER),
@@ -294,7 +298,7 @@ impl Board for Toy {
         if let Some(r) = cx.layer::<Regions>("countries") {
             let looks: Vec<Region> = (0..=earth::earth().countries.len() as u32)
                 .map(|i| Region {
-                    colour: shown(POWERS[i as usize * 7 % 4].1, 0.5),
+                    colour: shown(power(i as usize * 7).1, 0.5),
                     stripe: shown(0xe8d8b0, if i % 9 == 4 { 0.7 } else { 0.0 }),
                     owner: i,
                     light: if i == hovered { 0.5 } else { 0.0 },
@@ -317,11 +321,11 @@ impl Board for Toy {
         } else {
             (rgb(0xf2ead8), rgba(0x06080c, 0.75))
         };
-        for (i, (name, lat, lon, power)) in TOWNS.iter().enumerate() {
+        for (i, (name, lat, lon, side)) in TOWNS.iter().enumerate() {
             let Some(at) = ui.at(*lat, *lon) else {
                 continue;
             };
-            let colour = POWERS.get(*power).map_or(ink, |p| rgb(p.1));
+            let colour = rgb(power(*side).1);
             ui.paint.disc(at, 6.0, rgba(0x000000, 0.6));
             ui.paint.disc(at, 4.5, colour);
             if ui.spot(at, 11.0, Act::Town(i)) || i == self.backed {
@@ -330,19 +334,14 @@ impl Board for Toy {
             let r = Rect::new(at[0] - 11.0, at[1] - 11.0, 22.0, 22.0);
             ui.tip(
                 r,
-                &format!("{name}: click to reinforce the {}", POWERS[*power].0),
+                &format!("{name}: click to reinforce the {}", power(*side).0),
             );
         }
         let names: Vec<Name> = TOWNS
             .iter()
             .map(|(name, lat, lon, _)| Name {
                 halo,
-                ..Name::new(
-                    (lat - 22.0 / now.view.target().zoom.exp2() / 2.4, *lon),
-                    *name,
-                    17.0,
-                    ink,
-                )
+                ..Name::new((*lat, *lon), *name, 17.0, ink).under(7.0)
             })
             .collect();
         ui.names(&names);
