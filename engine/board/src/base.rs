@@ -491,7 +491,8 @@ struct Full { @builtin(position) pos: vec4<f32>, @location(0) at: vec2<f32> };
     // The land.
     var ground = mix(S.low.rgb, S.hill.rgb, smoothstep(60.0, 900.0, h + grain * 260.0));
     ground = mix(ground, S.high.rgb, smoothstep(700.0, 3000.0, h + grain * 500.0));
-    let line = 4600.0 - 4700.0 * smoothstep(0.55, 1.18, abs(lat));
+    // (The snow line: 5 km at the equator, 3 in the Alps, 1 at 65 degrees, the sea by the pole.)
+    let line = 5200.0 * (1.0 - smoothstep(0.35, 1.45, abs(lat))) - 60.0;
     ground = mix(ground, S.snow.rgb, smoothstep(line - 250.0, line + 700.0, h + grain * 600.0) * 0.85);
     let dark = max(-shade, 0.0);
     let bright = max(shade, 0.0);

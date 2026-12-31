@@ -347,7 +347,7 @@ impl<A: Clone> Ui<A> {
             Align::Centre => r.x + (r.w - w) * 0.5,
             Align::Right => r.right() - w,
         };
-        let y = r.y + (r.h - self.paint.line_height(size)) * 0.5;
+        let y = self.paint.centred(r.y, r.h, size, face);
         self.paint.text(x, y, &s, size, face, c);
     }
 
@@ -510,7 +510,7 @@ impl<A: Clone> Ui<A> {
             let w = self.paint.width(&n.text, n.size, n.face);
             let h = self.paint.line_height(n.size);
             let r = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
-            let inside = all.intersect(&r) == r;
+            let inside = r.x >= 0.0 && r.y >= 0.0 && r.right() <= all.w && r.bottom() <= all.h;
             let free = |o: &Rect| {
                 let i = o.intersect(&r);
                 i.w <= 0.0 || i.h <= 0.0
@@ -752,7 +752,7 @@ mod tests {
             })
             .collect();
         drawn(&mut ui, |ui| ui.names(&names));
-        assert!(ui.names.len() > 3);
+        assert!(ui.names.len() > 15, "{}", ui.names.len());
         for (i, a) in ui.names.iter().enumerate() {
             for b in ui.names.iter().skip(i + 1) {
                 let c = a.intersect(b);

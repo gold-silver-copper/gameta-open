@@ -289,6 +289,7 @@ pub struct Now {
     pub time: f64,
     /// How far (0..1) from the last tick to the next.
     pub blend: f32,
+    pub hand: Hand,
 }
 
 struct Fly {
@@ -601,6 +602,7 @@ impl<B: Board> Host<B> {
             hover: self.hover,
             time: self.time,
             blend,
+            hand: self.hand,
         };
         self.game.draw(&mut self.ui, &now);
         self.ui.end();
