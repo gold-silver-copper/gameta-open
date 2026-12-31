@@ -112,7 +112,7 @@ impl World {
                 what: What::Spolia(p.walls),
                 year: self.year,
                 whole: 0.3,
-                weight: 0.12 * f32::from(p.walls),
+                weight: 0.35 * f32::from(p.walls),
             });
         }
         let mut tablets: Vec<&Tablet> = self

@@ -67,7 +67,7 @@ impl Style {
             Style::Hoarder => Traits {
                 trade: 0.9,
                 // What it is sure of, once it is sure.
-                fire: if year < 55 { 0.15 } else { 1.0 },
+                fire: if year < 35 { 0.15 } else { 1.0 },
                 brothers: 0.3,
                 walls: 1.2,
                 reserve: 0.6,
@@ -87,7 +87,7 @@ impl Style {
             Style::Fox => Traits {
                 trade: 1.3,
                 // Free while the world lasts, and on record before it ends.
-                fire: if year < 60 { 0.0 } else { 1.2 },
+                fire: if year < 45 { 0.0 } else { 1.2 },
                 brothers: 0.5,
                 skim: 0.8,
                 faith: 0.25,
@@ -111,7 +111,7 @@ impl Style {
             },
             Style::Raider => Traits {
                 war: 1.0,
-                fire: 0.4,
+                fire: 0.75,
                 brothers: 0.3,
                 walls: 0.8,
                 stone: 1.2,

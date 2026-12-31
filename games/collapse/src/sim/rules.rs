@@ -93,7 +93,7 @@ rules! {
     /// Share of people who fight, and how much more a people with nowhere to go does.
     fighters: 0.2,
     desperate: 4.0,
-    wall: 0.3,
+    wall: 0.42,
     /// How much stronger than the defence an attacker must be to burn a palace.
     burn: 1.2,
     brother_arms: 0.25,
