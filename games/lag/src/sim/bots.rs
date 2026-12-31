@@ -338,8 +338,7 @@ impl Bot {
             let place = Desk::case_place(case);
             let left = case.deadline.saturating_sub(desk.now);
             let ours = desk.ours(place, case.deadline);
-            if left > 16 * DAY
-                || left < 7 * DAY
+            if !(7 * DAY..=16 * DAY).contains(&left)
                 || ours == 0
                 || money < price::STORY
                 || self.planted.contains(&(desk.season, case.quarrel))

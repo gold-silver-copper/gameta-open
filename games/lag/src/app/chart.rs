@@ -420,7 +420,7 @@ fn ports(app: &App, d: &Desk, ui: &mut Ui<Act>, time: f64, names: &mut Vec<Name>
         n.face = if rank > 4.0 {
             Face::SerifBold
         } else {
-            Face::SerifItalic
+            Face::Italic
         };
         // Names sit under their ports whatever the zoom.
         if let Some(q) = below(ui, (s.lat, s.lon), drop) {

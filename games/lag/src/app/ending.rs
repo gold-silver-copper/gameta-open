@@ -146,7 +146,7 @@ pub fn draw(e: &Ending, ui: &mut Ui<Act>, _now: &Now) {
             ui.paint.disc(at, 2.6, INK);
         }
         let mut n = Name::new((s.lat - 1.6, s.lon), s.name, 12.0, INK);
-        n.face = Face::SerifItalic;
+        n.face = Face::Italic;
         names.push(n);
     }
     ui.names(&names);
@@ -243,7 +243,7 @@ pub fn draw(e: &Ending, ui: &mut Ui<Act>, _now: &Now) {
             Rect::new(row.x, row.y - 2.0, row.w, 20.0),
             style,
             14.0,
-            Face::SerifItalic,
+            Face::Italic,
             t.dim,
             Align::Left,
         );

@@ -1481,7 +1481,7 @@ pub fn title(app: &App, ui: &mut Ui<Act>) {
         r.take_top(34.0),
         "A war of old news",
         27.0,
-        Face::SerifItalic,
+        Face::Italic,
         rgb(0xf6e2b0),
         Align::Centre,
     );

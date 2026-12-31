@@ -72,13 +72,6 @@ impl Ships {
     }
 }
 
-/// Where a story began.
-#[derive(Clone, Copy, Debug)]
-struct Root {
-    witnessed: bool,
-    planted: Option<Power>,
-}
-
 #[derive(Clone, Copy, Debug)]
 struct Draft {
     source: Source,
@@ -139,12 +132,15 @@ struct Mail {
     load: Load,
 }
 
+/// A day, and the rival squadrons its letter said were coming.
+type Copybook = (u32, Vec<(Fleet, i32)>);
+
 #[derive(Clone, Debug)]
 struct Trial {
     case: Case,
     opens: u32,
     /// What each capital would have written to its commander, day by day.
-    letters: By<Vec<(u32, Vec<(Fleet, i32)>)>>,
+    letters: By<Vec<Copybook>>,
 }
 
 /// Where a squadron truly was: between two ports, in thousandths of the way.
@@ -257,7 +253,8 @@ pub struct World {
     rooms: Vec<By<bool>>,
     trials: Vec<Trial>,
     lately: Vec<(u8, u32)>,
-    roots: Vec<Root>,
+    /// Every story's beginning: whether somebody really saw it.
+    roots: Vec<bool>,
     origin: By<BTreeMap<u32, usize>>,
     numbers: By<u32>,
     alert: BTreeMap<Place, u32>,
@@ -717,7 +714,7 @@ impl World {
         let (owner, strength) = (s.owner, s.strength);
         let at = s.sea.as_ref().map_or(s.at, |l| l.to);
         let bound = (s.goal() != at).then(|| s.goal());
-        let root = self.root(true, None);
+        let root = self.root(true);
         let sight = Sight {
             fleet,
             at,
@@ -736,8 +733,8 @@ impl World {
         }
     }
 
-    fn root(&mut self, witnessed: bool, planted: Option<Power>) -> usize {
-        self.roots.push(Root { witnessed, planted });
+    fn root(&mut self, witnessed: bool) -> usize {
+        self.roots.push(witnessed);
         self.roots.len() - 1
     }
 
@@ -839,7 +836,7 @@ impl World {
             m.read[p] = true;
             let mut rng = self.fresh(Luck::Tap, u64::from(sight.fleet.0) * 4 + p as u64);
             if rng.chance(0.65) {
-                let root = self.root(true_word, (!true_word).then_some(m.by));
+                let root = self.root(true_word);
                 let draft = Draft {
                     source: Source::Intercept,
                     sight,
@@ -927,7 +924,7 @@ impl World {
                     .iter()
                     .find(|(_, r)| **r == root)
                     .map_or(report, |(id, _)| *id);
-                let found = if self.roots.get(root).is_some_and(|r| r.witnessed) {
+                let found = if self.roots.get(root) == Some(&true) {
                     Found::Witness(first)
                 } else {
                     Found::Nobody(first)
@@ -1237,7 +1234,7 @@ impl World {
             .map(|o| (o.fleet, o.strength))
             .collect();
         for (fleet, strength) in seen {
-            let root = self.root(true, None);
+            let root = self.root(true);
             let sight = Sight {
                 fleet,
                 at,
@@ -1291,7 +1288,7 @@ impl World {
         }
         let paper = look(0.4, 0.5);
         for (p, (source, sight)) in wrote {
-            let root = self.root(true, None);
+            let root = self.root(true);
             let draft = Draft {
                 source,
                 sight,
@@ -1314,7 +1311,7 @@ impl World {
         let mut rng = self.fresh(Luck::Print, u64::from(sight.fleet.0));
         let owner = atlas().squadron(sight.fleet).owner;
         let mut wording = 1 + rng.below(12) as u8;
-        let mut root = self.root(witnessed, planted);
+        let mut root = self.root(witnessed);
         let copies = least + rng.below(4);
         let first = rng.below(PAPERS.len());
         for i in 0..copies {
@@ -1325,7 +1322,7 @@ impl World {
                 if !witnessed {
                     break;
                 }
-                root = self.root(true, None);
+                root = self.root(true);
                 wording = 1 + rng.below(12) as u8;
                 let real = self.ship(sight.fleet).map_or(1, |s| s.strength);
                 let off = if rng.chance(0.4) {
@@ -1463,8 +1460,7 @@ impl World {
             .collect();
         let peace = !self.war[me][victim];
         let mut d = By([0; 4]);
-        let news;
-        if won {
+        let news = if won {
             self.hurt(&mine, i32::from(guns > 1));
             if let Some(o) = self.owners.get_mut(usize::from(at.0)) {
                 *o = Some(me);
@@ -1473,20 +1469,20 @@ impl World {
             d[victim] = -6;
             self.reveal.taken += 1;
             self.redraw();
-            news = News::Taken {
+            News::Taken {
                 place: at,
                 by: me,
                 from: victim,
-            };
+            }
         } else {
             self.hurt(&mine, (own + 1) / 2);
             d[me] = -5;
             d[victim] = 2;
-            news = News::Repelled {
+            News::Repelled {
                 place: at,
                 by: victim,
-            };
-        }
+            }
+        };
         self.score(d);
         self.tell_all(at, news, d);
         self.strain(me, victim, 60);
