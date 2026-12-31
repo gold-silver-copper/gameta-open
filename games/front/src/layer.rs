@@ -100,7 +100,9 @@ fn soft(p: vec2<f32>) -> f32 {
     let slope = length(vec2<f32>(
         (part(e, first) - part(e, second) - part(w, first) + part(w, second)) / across,
         (part(u, first) - part(u, second) - part(s, first) + part(s, second)) / down));
-    let there = smoothstep(0.1, 0.3, most);
+    // The played land fades out where the table ends, not in a cut.
+    let rim = min(min(uv.x, 1.0 - uv.x) * n.x * 0.5, min(uv.y, 1.0 - uv.y) * n.y);
+    let there = smoothstep(0.1, 0.3, most) * smoothstep(0.5, 6.0, rim);
     // Kilometres, then pixels, to the line where two powers balance.
     let km = select(1e6, (most - next) / max(slope, 1e-6), next > 0.02);
     let px = GEO.view.y;
@@ -115,7 +117,7 @@ fn soft(p: vec2<f32>) -> f32 {
     // The wash is thin inland and gathers along the border, as a brush leaves it.
     let edge = exp(-off / 22.0);
     let grain = 0.85 + 0.3 * soft(uv * n * vec2<f32>(1.5, 3.0));
-    var a = (0.30 + 0.34 * edge) * there * grain;
+    var a = (0.24 + 0.40 * edge) * there * grain;
     var c = ink;
     if (L.how.w > 0.0) {
         // Fed ground shines like lamplight; hungry ground is a bruise.
@@ -141,12 +143,12 @@ fn soft(p: vec2<f32>) -> f32 {
             let r = hash2(cell);
             let at = cell + 0.5 + 0.34 * (r.xy * 2.0 - 1.0) + 0.05 * vec2<f32>(sin(t * 0.7 + r.z * 40.0), cos(t * 0.6 + r.x * 40.0));
             let away = length((q - at) / pitch * vec2<f32>(across, down) / 1.4);
-            let lit = smoothstep(r.z * 5.2, r.z * 5.2 + 0.5, men);
-            let size = max(2.1, 0.75 * kpp * px);
+            let lit = smoothstep(r.z * 6.5, r.z * 6.5 + 0.5, men);
+            let size = max(2.6, 2.3 * kpp * px);
             lamp = lamp + lit * (1.0 - smoothstep(size * 0.5, size, away));
         }
     }
-    let near = sat(1.6 - kpp / 5.0);
+    let near = sat(1.7 - kpp / 9.0);
     let glow = sat(men / 4.0);
     rgb = mix(rgb, mix(ink, vec3<f32>(1.0, 0.93, 0.78), 0.55) * 1.35, sat(lamp) * L.air.z * (0.35 + 0.65 * near) * there);
     a = max(a, sat(lamp) * L.air.z * 0.9 * there);

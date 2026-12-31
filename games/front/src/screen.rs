@@ -399,7 +399,13 @@ fn tools(f: &mut Front, ui: &mut Ui<Act>) {
 
 fn side(f: &mut Front, ui: &mut Ui<Act>) {
     let w = 326.0;
-    let r = Rect::new(ui.width() - w - 12.0, 58.0, w, ui.height() - 72.0);
+    let most = ui.height() - 72.0;
+    let tall = match f.page {
+        Page::Staff => 660.0 + if f.forecast.is_some() { 100.0 } else { 0.0 },
+        Page::Home => 570.0,
+        Page::Powers => most,
+    };
+    let r = Rect::new(ui.width() - w - 12.0, 58.0, w, tall.min(most));
     let mut inside = ui.panel(r);
     let tabs = inside.take_top(34.0);
     let third = tabs.w / 3.0;
@@ -659,11 +665,15 @@ fn swaps(sim: &Sim, deal: &crate::sim::peace::Deal, me: u8) -> String {
 
 fn news(f: &mut Front, ui: &mut Ui<Act>) {
     let sim = f.sim.clone();
-    let r = Rect::new(12.0, ui.height() - 178.0, 330.0, 166.0);
+    let shown: Vec<&crate::sim::News> = sim.news.iter().rev().filter(|n| n.who == f.me || n.whom == f.me || !matches!(n.kind, Kind::Spent | Kind::Refused | Kind::Launch)).take(60).collect();
+    if shown.is_empty() {
+        return;
+    }
+    let tall = 16.0 + 21.0 * shown.len().min(7) as f32;
+    let r = Rect::new(12.0, ui.height() - 12.0 - tall, 330.0, tall);
     ui.block(r);
     ui.paint.shape(r, 4.0, [rgba(0x1b1611, 0.82), rgba(0x120e0a, 0.88)], 0.0, 0.0);
     ui.paint.frame(r, 4.0, 1.0, THEME.edge);
-    let shown: Vec<&crate::sim::News> = sim.news.iter().rev().filter(|n| n.who == f.me || n.whom == f.me || !matches!(n.kind, Kind::Spent | Kind::Refused | Kind::Launch)).take(60).collect();
     ui.list("news", r.shrink(8.0), 21.0, shown.len(), |ui, k, row| {
         let Some(n) = shown.get(k) else { return };
         let c = match n.kind {

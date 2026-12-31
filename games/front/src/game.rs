@@ -387,7 +387,8 @@ impl Front {
         }
         // An offer waits for no one: the clock stops for it once.
         if sim.offers.iter().any(|o| o.to == self.me && o.until == sim.day + 19) {
-            self.paused = true;
+            // (A script cannot answer; it plays on.)
+            self.paused |= !window::scripted();
             self.page = Page::Powers;
             self.cue(Cue::Wire);
         }
