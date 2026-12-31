@@ -142,6 +142,15 @@ struct Trial {
     opens: u32,
     /// What each capital would have written to its commander, day by day.
     letters: By<Vec<Copybook>>,
+    /// What each capital thought when it still had time to send somebody, and
+    /// the strongest squadron it could have sent.
+    chances: By<Option<Chance>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Chance {
+    rivals: By<i32>,
+    could: i32,
 }
 
 /// Where a squadron truly was: between two ports, in thousandths of the way.
@@ -195,6 +204,8 @@ pub struct Moment {
     pub cost: i32,
     /// An order was still on its way to him when it was settled.
     pub at_sea: bool,
+    /// Nobody was sent, though this many ships could have been in time.
+    pub stayed: Option<i32>,
     pub outcome: Outcome,
 }
 
@@ -1666,6 +1677,7 @@ impl World {
         });
         for p in Power::ALL {
             let Some(first) = sides[p].first() else {
+                self.stayed_away(t, q, p, standing, strength, gained[p], outcome);
                 continue;
             };
             let at_sea = self.mail.iter().any(|m| match &m.load {
@@ -1707,6 +1719,7 @@ impl World {
                 gained: gained[p],
                 cost: (value(!standing[p]) - value(standing[p])).max(0),
                 at_sea,
+                stayed: None,
                 outcome,
             });
         }
@@ -1722,6 +1735,55 @@ impl World {
             outcome,
         };
         self.tell_all(at, news, gained);
+    }
+
+    /// Somebody could have gone, and what we believed kept him at home.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one settlement, seen by one absentee"
+    )]
+    fn stayed_away(
+        &mut self,
+        t: &Trial,
+        q: &Quarrel,
+        p: Power,
+        standing: By<bool>,
+        strength: By<i32>,
+        gained: i32,
+        outcome: Outcome,
+    ) {
+        let Some(c) = t.chances[p].filter(|c| c.could > 0 && self.standing[p] > 0) else {
+            return;
+        };
+        let (mut s, mut n) = (standing, strength);
+        s[p] = true;
+        n[p] = c.could;
+        let there = rules::expected(p, s, n, q.local_strength, t.case.stake, q.interest[p]);
+        let rival = p
+            .rivals()
+            .max_by_key(|r| (c.rivals[*r].abs_diff(strength[*r]), c.rivals[*r]))
+            .unwrap_or(p);
+        if c.rivals[rival] <= strength[rival] {
+            return;
+        }
+        self.reveal.moments.push(Moment {
+            tick: self.now,
+            season: self.season,
+            quarrel: t.case.quarrel,
+            power: p,
+            ours: 0,
+            rival,
+            believed: c.rivals[rival],
+            real: strength[rival],
+            age: DECIDE,
+            resolve: Resolve::GiveWay,
+            stood: false,
+            gained,
+            cost: (there - 10 * gained).max(0),
+            at_sea: false,
+            stayed: Some(c.could),
+            outcome,
+        });
     }
 
     fn set_rights(&mut self, p: Place, to: Option<Power>) {
@@ -1919,6 +1981,7 @@ impl World {
                 },
                 opens,
                 letters: By::from_fn(|_| Vec::new()),
+                chances: By([None; 4]),
             });
         }
     }
@@ -2005,6 +2068,11 @@ impl World {
             for p in Power::ALL {
                 if self.desks[p].case(t.case.quarrel).is_some() {
                     let letter = self.desks[p].letter(&t.case);
+                    if t.case.deadline - self.now == DECIDE * DAY
+                        || (t.chances[p].is_none() && t.case.deadline - self.now < DECIDE * DAY)
+                    {
+                        t.chances[p] = Some(chance(&self.desks[p], &t.case));
+                    }
                     t.letters[p].push((self.now, letter));
                 }
             }
@@ -2166,6 +2234,30 @@ impl World {
                 }
             }
         }
+    }
+}
+
+/// Days before a settlement at which most squadrons must sail or stay.
+const DECIDE: u32 = 24;
+
+fn chance(d: &Desk, case: &Case) -> Chance {
+    let w = d.weigh_up(case);
+    let place = Desk::case_place(case);
+    let in_time = |f: &&OwnFleet| {
+        f.strength > 0
+            && d.plan(f.fleet, place, false, false)
+                .and_then(|v| v.last().map(|s| s.arrives))
+                .is_some_and(|t| t <= case.deadline)
+    };
+    Chance {
+        rivals: By::from_fn(|r| w[r].there + w[r].coming),
+        could: d
+            .fleets
+            .iter()
+            .filter(in_time)
+            .map(|f| f.strength)
+            .max()
+            .unwrap_or(0),
     }
 }
 

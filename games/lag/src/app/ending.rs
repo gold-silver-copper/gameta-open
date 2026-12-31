@@ -29,6 +29,7 @@ impl Ending {
             .moments
             .iter()
             .filter(|m| m.power == me && (m.believed != m.real || m.at_sea))
+            .filter(|m| m.stayed.is_none() || m.cost >= 10)
             .copied()
             .collect();
         wrong.sort_by_key(|m| std::cmp::Reverse((m.cost, m.believed.abs_diff(m.real), m.tick)));
@@ -111,6 +112,16 @@ fn tell(m: &Moment) -> String {
         .quarrels
         .get(usize::from(m.quarrel))
         .map_or("", |q| words::port(q.place));
+    if let Some(could) = m.stayed {
+        return format!(
+            "We sent nobody to {place}. Three weeks before, we counted {} {} there or coming. In the end there were {}. {} of ours could have been in time. It cost about {} of standing.",
+            words::ships(m.believed),
+            m.rival.adjective(),
+            m.real,
+            words::ships(could),
+            (m.cost + 5) / 10
+        );
+    }
     let thought = format!(
         "At {place} our captain counted on {} {} there or near, from a letter {} days old. There were {}.",
         words::ships(m.believed),

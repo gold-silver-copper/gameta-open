@@ -511,7 +511,11 @@ fn differences(first: u64, games: usize, out: &mut String) {
     ] {
         let r = run(rules);
         let n = r.len().max(1) as f64;
-        let m: Vec<_> = r.iter().flat_map(|r| &r.moments).collect();
+        let m: Vec<_> = r
+            .iter()
+            .flat_map(|r| &r.moments)
+            .filter(|m| m.stayed.is_none())
+            .collect();
         let k = m.len().max(1) as f64;
         let wrong = m
             .iter()
