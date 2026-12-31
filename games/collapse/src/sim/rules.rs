@@ -44,7 +44,7 @@ rules! {
     planted: 0.0,
 
     /// All harvests.
-    fields: 1.12,
+    fields: 1.2,
     copper_need: 0.3,
     tin_need: 0.15,
     finery_need: 0.12,
@@ -72,14 +72,19 @@ rules! {
     die: 0.35,
     leave: 0.4,
     ration: 0.2,
+    /// Anger in every province for a year of half rations, for a year with no bread at all, and for
+    /// one without finery.
+    ration_anger: 0.025,
+    hunger_anger: 0.7,
+    poor_anger: 0.02,
 
     /// The century dries by this much, and ordinary years differ by this much.
     drying: 0.12,
     weather: 0.13,
-    spell_depth: 0.45,
+    spell_depth: 0.6,
     spells: 9.0,
     quake: 0.02,
-    plague: 0.012,
+    plague: 0.008,
     plague_spread: 0.3,
     plague_death: 0.07,
     /// Years before a palace can catch it again.
@@ -107,11 +112,11 @@ rules! {
 
     /// How much each part of what is found counts.
     find_stone: 1.6,
-    find_deed: 3.0,
-    find_fired: 3.0,
+    find_deed: 3.6,
+    find_fired: 2.4,
     find_wet: 0.9,
     find_letter: 1.5,
-    find_half: 14.0,
+    find_half: 13.0,
 }
 
 impl Rules {

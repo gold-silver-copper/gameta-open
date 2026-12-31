@@ -693,7 +693,7 @@ impl World {
                 continue;
             }
             let (needs, made, r) = (self.needs(seat), seat.site(), &self.rules);
-            let wear = r.bronze_wear;
+            let (wear, poor) = (r.bronze_wear, r.poor_anger);
             let p = &mut self.palaces[seat];
             let part = |good: Good| {
                 if needs[good] > 0.0 {
@@ -717,7 +717,7 @@ impl World {
             let short = 1.0 - (p.store[Good::Finery] / needs[Good::Finery].max(0.01)).min(1.0);
             p.store[Good::Finery] -= needs[Good::Finery] * (1.0 - short);
             for v in &mut p.provinces {
-                v.grievance += 0.03 * short;
+                v.grievance += poor * short;
             }
         }
     }
@@ -729,6 +729,7 @@ impl World {
                 r.die, r.leave, r.births, r.crowd, r.ration, r.spoil, r.granary,
             );
             let (immune, village) = (r.plague_immune as u8, r.village);
+            let (starving, on_half) = (r.hunger_anger, r.ration_anger);
             let start = seat.site().people;
             let p = &mut self.palaces[seat];
             let people = p.people();
@@ -767,7 +768,7 @@ impl World {
                 (eaten, hunger, died, gone);
             p.starved |= hunger > 0.15;
             for v in &mut p.provinces {
-                v.grievance += 0.6 * hunger + if p.rationing { 0.05 } else { 0.0 };
+                v.grievance += starving * hunger + if p.rationing { on_half } else { 0.0 };
             }
             if hunger > 0.06 {
                 self.tell(Event::Hunger(seat, hunger));

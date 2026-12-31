@@ -49,7 +49,7 @@ impl Style {
         }
     }
 
-    fn traits(self) -> Traits {
+    fn traits(self, year: u16) -> Traits {
         let even = Traits {
             trade: 1.0,
             fire: 0.5,
@@ -65,13 +65,15 @@ impl Style {
         };
         match self {
             Style::Hoarder => Traits {
-                trade: 0.8,
-                fire: 0.15,
-                brothers: 0.1,
-                walls: 1.3,
+                trade: 0.9,
+                // What it is sure of, once it is sure.
+                fire: if year < 55 { 0.15 } else { 1.0 },
+                brothers: 0.3,
+                walls: 1.2,
                 reserve: 0.6,
+                stone: 0.9,
                 mercy: 0.1,
-                care: 0.9,
+                care: 1.1,
                 ..even
             },
             Style::Weaver => Traits {
@@ -84,11 +86,12 @@ impl Style {
             },
             Style::Fox => Traits {
                 trade: 1.3,
-                fire: 0.0,
-                brothers: 0.3,
-                skim: 1.0,
-                faith: 0.1,
-                stone: 0.7,
+                // Free while the world lasts, and on record before it ends.
+                fire: if year < 60 { 0.0 } else { 1.2 },
+                brothers: 0.5,
+                skim: 0.8,
+                faith: 0.25,
+                stone: 1.0,
                 ..even
             },
             Style::Builder => Traits {
@@ -108,11 +111,11 @@ impl Style {
             },
             Style::Raider => Traits {
                 war: 1.0,
-                fire: 0.1,
-                brothers: 0.2,
-                trade: 0.9,
-                walls: 0.7,
-                faith: 0.3,
+                fire: 0.4,
+                brothers: 0.3,
+                walls: 0.8,
+                stone: 1.2,
+                faith: 0.4,
                 ..even
             },
         }
@@ -167,8 +170,13 @@ impl Bot {
                     return lead(seen, me);
                 }
                 let l = Ledger::of(seen);
-                let mut orders = chores(seen, &l, me, style.traits());
-                spend(seen, me, ideas(seen, &l, me, style.traits()), &mut orders);
+                let mut orders = chores(seen, &l, me, style.traits(seen.year));
+                spend(
+                    seen,
+                    me,
+                    ideas(seen, &l, me, style.traits(seen.year)),
+                    &mut orders,
+                );
                 orders
             }
             Bot::Planner => plan(seen, me, luck),
@@ -200,7 +208,7 @@ fn dreamt(w: &mut World, styles: &Seats<Style>, except: Option<(Seat, &[Order])>
         Some((who, orders)) if who == seat => orders.to_vec(),
         _ if !w.palaces[seat].standing() => lead(w, seat),
         _ => {
-            let t = styles[seat].traits();
+            let t = styles[seat].traits(w.year);
             let mut orders = chores(w, &l, seat, t);
             spend(w, seat, ideas(w, &l, seat, t), &mut orders);
             orders
@@ -382,7 +390,7 @@ fn ideas(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<(f32, Order)> {
                 }
             }
         }
-        if t.war > 0.0 && me.neighbours().contains(&other) && p.marching.is_none() && w.year > 8 {
+        if t.war > 0.0 && me.neighbours().contains(&other) && p.marching.is_none() && w.year > 14 {
             let (plundered, burned) = super::step::odds(w.army(me), w.defence(other), w.rules.burn);
             let loot = w.palaces[other].store[Good::Grain] / p.people();
             let ties = w
@@ -629,9 +637,9 @@ fn random(w: &World, me: Seat, rng: &mut Rng) -> Vec<Order> {
 
 /// Years a plan is followed, and how many ideas and futures are tried. The futures are the same
 /// for every idea.
-const AHEAD: u16 = 14;
+const AHEAD: u16 = 30;
 const IDEAS: usize = 7;
-const FUTURES: u64 = 3;
+const FUTURES: u64 = 4;
 
 /// What a court hopes for, in the middle of a century: its result were it to end now, and
 /// something for what is not yet in the ground or already lost.
@@ -654,70 +662,73 @@ pub fn hopes(w: &World, me: Seat) -> f32 {
         + 0.1 * p.store[Good::Finery].min(20.0)
 }
 
-/// Tries its ideas one by one in its own picture of the future, and keeps each that helps.
+/// Asks first which way of living ends best from here, then whether one order would better it.
 fn plan(seen: &World, me: Seat, luck: u64) -> Vec<Order> {
-    if !seen.palaces[me].standing() {
-        return best_of(
+    let year = seen.year;
+    let l = Ledger::of(seen);
+    let whole_year = |style: Style| {
+        if !seen.palaces[me].standing() {
+            return lead(seen, me);
+        }
+        let mut orders = chores(seen, &l, me, style.traits(year));
+        spend(
             seen,
             me,
-            luck,
-            menu(seen, me).into_iter().map(|o| vec![o]).collect(),
+            ideas(seen, &l, me, style.traits(year)),
+            &mut orders,
         );
-    }
-    let l = Ledger::of(seen);
-    // Each style's whole year is one candidate; then single changes to the best of them.
-    let years = Style::ALL.map(|style| {
-        let mut orders = chores(seen, &l, me, style.traits());
-        spend(seen, me, ideas(seen, &l, me, style.traits()), &mut orders);
         orders
-    });
-    let mut best = best_of(seen, me, luck, years.to_vec());
-    let free: Vec<Order> = best.iter().copied().filter(|o| seen.cost(o) == 0).collect();
-    let paid: Vec<Order> = best.iter().copied().filter(|o| seen.cost(o) > 0).collect();
-    let mut tries = vec![best.clone(), free.clone()];
-    let mut wide = ideas(
-        seen,
-        &l,
-        me,
-        Traits {
-            war: 0.6,
-            skim: 0.5,
-            stone: 1.1,
-            fire: 1.0,
-            brothers: 1.0,
-            ..Style::Shepherd.traits()
-        },
-    );
+    };
+    let ways = Style::ALL.map(|style| (style, whole_year(style))).to_vec();
+    let (style, best) = best_of(seen, me, luck, ways);
+    if !seen.palaces[me].standing() {
+        let others = menu(seen, me).into_iter().map(|o| (style, vec![o]));
+        return best_of(seen, me, luck, others.chain([(style, best)]).collect()).1;
+    }
+    let paid = |o: &Order| seen.cost(o) > 0;
+    let free: Vec<Order> = best.iter().copied().filter(|o| !paid(o)).collect();
+    let first = best.iter().copied().find(paid);
+    let mut tries = vec![(style, best.clone()), (style, free.clone())];
+    let open = Traits {
+        war: 0.6,
+        skim: 0.5,
+        stone: 1.1,
+        fire: 1.0,
+        brothers: 1.0,
+        ..Style::Shepherd.traits(year)
+    };
+    let mut wide = ideas(seen, &l, me, open);
     wide.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, idea) in wide.into_iter().take(IDEAS) {
-        if paid.contains(&idea) {
-            continue;
-        }
+    for (_, idea) in wide
+        .into_iter()
+        .filter(|(_, o)| !best.contains(o))
+        .take(IDEAS)
+    {
         let mut with = free.clone();
         with.push(idea);
-        with.extend(paid.first());
-        tries.push(with);
+        with.extend(first);
+        tries.push((style, with));
     }
-    best = best_of(seen, me, luck, tries);
-    best
+    best_of(seen, me, luck, tries).1
 }
 
-fn best_of(seen: &World, me: Seat, luck: u64, tries: Vec<Vec<Order>>) -> Vec<Order> {
-    // Nobody tells a court what the others are like: it takes them for a mix, a new one in each future.
-    let mut best: Option<(f32, Vec<Order>)> = None;
-    let mut told: Vec<Vec<Order>> = Vec::new();
-    for orders in tries {
-        if told.contains(&orders) {
-            continue;
-        }
-        told.push(orders.clone());
+/// The way of living and first year that end best on average over the same few futures.
+fn best_of(
+    seen: &World,
+    me: Seat,
+    luck: u64,
+    tries: Vec<(Style, Vec<Order>)>,
+) -> (Style, Vec<Order>) {
+    let mut best: Option<(f32, Style, Vec<Order>)> = None;
+    for (style, orders) in tries {
         let mut sum = 0.0;
         for future in 0..FUTURES {
             let mut w = seen.with_future(seed::mix(luck, future));
+            // Nobody tells a court what the others are like: a new mix in each future.
             let mut rng = Rng::stream(luck, 9, future);
             let mut styles =
                 Seats::from_fn(|_| rng.pick(&Style::ALL).copied().unwrap_or(Style::Hoarder));
-            styles[me] = Style::Builder;
+            styles[me] = style;
             dreamt(&mut w, &styles, Some((me, &orders)));
             for _ in 1..AHEAD {
                 if w.done() {
@@ -727,9 +738,11 @@ fn best_of(seen: &World, me: Seat, luck: u64, tries: Vec<Vec<Order>>) -> Vec<Ord
             }
             sum += hopes(&w, me);
         }
-        if best.as_ref().is_none_or(|(s, _)| sum > *s) {
-            best = Some((sum, orders));
+        if best.as_ref().is_none_or(|(s, _, _)| sum > *s) {
+            best = Some((sum, style, orders));
         }
     }
-    best.map(|(_, orders)| orders).unwrap_or_default()
+    best.map_or((Style::Builder, Vec::new()), |(_, style, orders)| {
+        (style, orders)
+    })
 }
