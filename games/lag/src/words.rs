@@ -1,8 +1,8 @@
 //! Every sentence of the game: dates, telegrams, and the reasons for a belief.
 
 use crate::sim::atlas::{By, Fleet, Place, Power, atlas};
-use crate::sim::desk::{Belief, Case, Desk, Dispatch, Found, News, Reach, Report, Source};
-use crate::sim::rules::{DAY, FIRST_YEAR, Outcome, SEASON};
+use crate::sim::desk::{Account, Belief, Case, Desk, Dispatch, Found, News, Reach, Report, Source};
+use crate::sim::rules::{DAY, FIRST_YEAR, Outcome, Resolve, SEASON};
 
 const MONTHS: [(&str, u32); 4] = [("April", 30), ("May", 31), ("June", 30), ("July", 31)];
 
@@ -246,7 +246,7 @@ pub fn news(d: &Dispatch) -> (String, String) {
             format!("{} has lost {}", fleet(f), ships(lost)),
             format!("At {}.", port(at)),
         ),
-        News::Answer { found: f, .. } => ("An inquiry is answered".into(), found(f).into()),
+        News::Answer { found: f, .. } => ("An inquiry is answered".into(), found(f)),
         News::Grant(n) => (
             "The year's vote".into(),
             format!("The treasury allows us £{n}, in hundred thousands."),
@@ -297,6 +297,14 @@ pub fn why(desk: &Desk, b: &Belief) -> Vec<String> {
         },
         names.join(", ")
     ));
+    let annual = desk
+        .reports
+        .iter()
+        .find(|r| r.source == Source::Annual && r.sight.fleet == b.fleet)
+        .and_then(|r| r.sight.strength);
+    if let Some(n) = annual.filter(|n| b.strength > *n) {
+        out.push(format!("The naval annual gave it only {} in April. Somebody counts wrong, or wants to be feared.", ships(n)));
+    }
     if papers > 1 && papers == last.len() {
         out.push("All of them newspapers. They may be one story, copied.".into());
     }
@@ -326,12 +334,34 @@ pub fn reach(r: Reach) -> &'static str {
     }
 }
 
+/// What our captain did on the day, and why.
+pub fn account(a: &Account) -> String {
+    let who = a.rival.adjective();
+    let told = (a.told - a.seen).max(0);
+    let view = match (a.seen, told) {
+        (0, 0) => "He saw no rival, and knew of none".into(),
+        (s, 0) => format!("He saw {} {who}", ships(s)),
+        (0, t) => format!(
+            "He saw no rival, but we had told him of {} {who} near",
+            ships(t)
+        ),
+        (s, t) => format!("He saw {} {who}, and we had told him of {t} more", ships(s)),
+    };
+    let did = match (a.resolve, a.stood) {
+        (Resolve::GiveWay, _) => "gave way, as you wrote",
+        (Resolve::Stand, _) => "stood, as you wrote",
+        (_, true) => "stood",
+        (_, false) => "gave way",
+    };
+    format!("Our captain had {}. {view}. He {did}.", ships(a.ours))
+}
+
 /// How much a quarrel matters to somebody.
 pub fn interest(n: i32) -> &'static str {
     match n {
-        3.. => "honour",
-        2 => "real",
-        _ => "slight",
+        3.. => "a matter of honour",
+        2 => "a real interest",
+        _ => "a slight interest",
     }
 }
 

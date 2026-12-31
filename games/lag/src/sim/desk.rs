@@ -83,8 +83,9 @@ pub struct Sight {
 /// What an inquiry found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Found {
-    /// Somebody saw it. Every report with this number tells of that one sighting.
-    Witness(u32),
+    /// Somebody saw it, and counted so many ships. Every report with this
+    /// number tells of that one sighting.
+    Witness(u32, i32),
     /// Nobody at the port saw any such thing. The number names the rumour.
     Nobody(u32),
 }
@@ -112,6 +113,7 @@ pub enum News {
     Settled {
         quarrel: u8,
         outcome: Outcome,
+        ours: Option<Account>,
     },
     War(Power, Power),
     Peace(Power, Power),
@@ -161,6 +163,19 @@ pub struct Dispatch {
     pub news: News,
     /// What it did to our own standing.
     pub ours: i32,
+}
+
+/// What our captain says he did on the day, and why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub ours: i32,
+    /// The rival that decided him, what he saw of it, and what he had been
+    /// told of in all.
+    pub rival: Power,
+    pub seen: i32,
+    pub told: i32,
+    pub resolve: rules::Resolve,
+    pub stood: bool,
 }
 
 /// A quarrel as announced. Public, once the news has come.
@@ -577,7 +592,7 @@ impl Desk {
         match (r.mark, r.found) {
             (Mark::Doubted, _) | (_, Some(Found::Nobody(_))) => 0,
             (Mark::Trusted, _) => r.source.weight() * 4,
-            (_, Some(Found::Witness(_))) => r.source.weight().max(30),
+            (_, Some(Found::Witness(..))) => r.source.weight().max(30),
             _ => r.source.weight(),
         }
     }
@@ -613,7 +628,7 @@ impl Desk {
         for r in told {
             let mut w = self.weigh(r);
             // Known copies of one sighting count once.
-            if let Some(Found::Witness(n)) = r.found {
+            if let Some(Found::Witness(n, _)) = r.found {
                 if witnesses.contains(&n) {
                     w = 0;
                 }

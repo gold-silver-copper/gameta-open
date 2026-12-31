@@ -5,7 +5,7 @@
 use super::atlas::{By, Fleet, Kind, Medium, Place, Power, Quarrel, atlas};
 use super::chart::{Chart, Hop, NEVER, Wire, hop, sea_miles};
 use super::desk::{
-    Case, Desk, Dispatch, Found, News, OwnFleet, PAPERS, Report, Sent, Sight, Source, Stop,
+    Account, Case, Desk, Dispatch, Found, News, OwnFleet, PAPERS, Report, Sent, Sight, Source, Stop,
 };
 use super::orders::{Channel, Mark, Order, Page, Story};
 use super::rules::{
@@ -265,8 +265,9 @@ pub struct World {
     rooms: Vec<By<bool>>,
     trials: Vec<Trial>,
     lately: Vec<(u8, u32)>,
-    /// Every story's beginning: whether somebody really saw it.
-    roots: Vec<bool>,
+    /// Every story's beginning: how many ships were really seen, or nobody saw
+    /// any.
+    roots: Vec<Option<i32>>,
     origin: By<BTreeMap<u32, usize>>,
     numbers: By<u32>,
     alert: BTreeMap<Place, u32>,
@@ -729,7 +730,7 @@ impl World {
         let (owner, strength) = (s.owner, s.strength);
         let at = s.sea.as_ref().map_or(s.at, |l| l.to);
         let bound = (s.goal() != at).then(|| s.goal());
-        let root = self.root(true);
+        let root = self.root(Some(fleet));
         let sight = Sight {
             fleet,
             at,
@@ -748,8 +749,9 @@ impl World {
         }
     }
 
-    fn root(&mut self, witnessed: bool) -> usize {
-        self.roots.push(witnessed);
+    fn root(&mut self, seen: Option<Fleet>) -> usize {
+        let ships = seen.and_then(|f| self.ship(f)).map(|s| s.strength);
+        self.roots.push(ships);
         self.roots.len() - 1
     }
 
@@ -851,7 +853,7 @@ impl World {
             m.read[p] = true;
             let mut rng = self.fresh(Luck::Tap, u64::from(sight.fleet.0) * 4 + p as u64);
             if rng.chance(0.65) {
-                let root = self.root(true_word);
+                let root = self.root(true_word.then_some(sight.fleet));
                 let draft = Draft {
                     source: Source::Intercept,
                     sight,
@@ -939,10 +941,9 @@ impl World {
                     .iter()
                     .find(|(_, r)| **r == root)
                     .map_or(report, |(id, _)| *id);
-                let found = if self.roots.get(root) == Some(&true) {
-                    Found::Witness(first)
-                } else {
-                    Found::Nobody(first)
+                let found = match self.roots.get(root) {
+                    Some(Some(ships)) => Found::Witness(first, *ships),
+                    _ => Found::Nobody(first),
                 };
                 if let Some(r) = self.desks[me].reports.iter_mut().find(|r| r.id == report) {
                     r.found = Some(found);
@@ -1016,7 +1017,9 @@ impl World {
                     desk.cases.push(t.case);
                 }
             }
-            News::Settled { quarrel, outcome } => {
+            News::Settled {
+                quarrel, outcome, ..
+            } => {
                 if let Some(c) = desk.cases.iter_mut().find(|c| c.quarrel == quarrel) {
                     c.outcome = Some(outcome);
                 }
@@ -1255,7 +1258,7 @@ impl World {
             .map(|o| (o.fleet, o.strength))
             .collect();
         for (fleet, strength) in seen {
-            let root = self.root(true);
+            let root = self.root(Some(fleet));
             let sight = Sight {
                 fleet,
                 at,
@@ -1309,7 +1312,7 @@ impl World {
         }
         let paper = look(0.4, 0.5);
         for (p, (source, sight)) in wrote {
-            let root = self.root(true);
+            let root = self.root(Some(f));
             let draft = Draft {
                 source,
                 sight,
@@ -1332,7 +1335,7 @@ impl World {
         let mut rng = self.fresh(Luck::Print, u64::from(sight.fleet.0));
         let owner = atlas().squadron(sight.fleet).owner;
         let mut wording = 1 + rng.below(12) as u8;
-        let mut root = self.root(witnessed);
+        let mut root = self.root(witnessed.then_some(sight.fleet));
         let copies = least + rng.below(4);
         let first = rng.below(PAPERS.len());
         for i in 0..copies {
@@ -1343,7 +1346,7 @@ impl World {
                 if !witnessed {
                     break;
                 }
-                root = self.root(true);
+                root = self.root(Some(sight.fleet));
                 wording = 1 + rng.below(12) as u8;
                 let real = self.ship(sight.fleet).map_or(1, |s| s.strength);
                 let off = if rng.chance(0.4) {
@@ -1730,11 +1733,28 @@ impl World {
             Outcome::Locals => self.set_rights(at, None),
         }
         self.score(gained);
-        let news = News::Settled {
-            quarrel: t.case.quarrel,
-            outcome,
-        };
-        self.tell_all(at, news, gained);
+        for p in Power::ALL {
+            let ours = sides[p].first().map(|first| {
+                let rival = p
+                    .rivals()
+                    .max_by_key(|r| (told[p][*r], seen[*r]))
+                    .unwrap_or(p);
+                Account {
+                    ours: strength[p],
+                    rival,
+                    seen: seen[rival],
+                    told: told[p][rival],
+                    resolve: first.4.resolve,
+                    stood: standing[p],
+                }
+            });
+            let news = News::Settled {
+                quarrel: t.case.quarrel,
+                outcome,
+                ours,
+            };
+            self.send_news(p, at, news, gained);
+        }
     }
 
     /// Somebody could have gone, and what we believed kept him at home.

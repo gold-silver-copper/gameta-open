@@ -407,10 +407,14 @@ impl App {
                 News::Quarrel { quarrel } => {
                     cues.push(Cue::Bell);
                     let i = d.case(quarrel).map_or(0, |c| d.interest(c, me));
-                    let text = format!("{text}. It is a matter of {} for us.", words::interest(i));
+                    let text = format!("{text}. For us it is {}.", words::interest(i));
                     notices.push(notice(head, text, Some(Pick::Quarrel(quarrel))));
                 }
-                News::Settled { quarrel, outcome } => {
+                News::Settled {
+                    quarrel,
+                    outcome,
+                    ours,
+                } => {
                     lines.push((head.clone(), text.clone(), n.ours));
                     let guns = matches!(outcome, crate::sim::rules::Outcome::Battle { .. });
                     cues.push(if guns { Cue::Guns } else { Cue::Bell });
@@ -419,7 +423,8 @@ impl App {
                         g => format!("Our standing: {g:+}."),
                     };
                     let old = words::age(n.sent, d.now);
-                    let text = format!("{text} {gain} The news is {old}.");
+                    let why = ours.as_ref().map(words::account).unwrap_or_default();
+                    let text = format!("{text} {why} {gain} The news is {old}.");
                     notices.push(notice(head, text, Some(Pick::Quarrel(quarrel))));
                 }
                 News::War(a, b) if self.ledger.lines.iter().chain(&lines).all(|l| l.0 != head) => {

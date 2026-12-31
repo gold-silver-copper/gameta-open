@@ -45,10 +45,17 @@ pub fn room(app: &App, ui: &mut Ui<Act>) {
         l.draw(app, d, ui);
     }
     notices(app, ui);
-    if let Some((s, _)) = &app.note {
+    if let Some((s, _)) = &app.note
+        && app.notices.is_empty()
+    {
         let w = ui.paint.width(s, 17.0, Face::SerifBold) + 40.0;
         let x = LEFT + (ui.width() - LEFT - RIGHT - w) * 0.5;
-        let r = Rect::new(x, TOP + 12.0, w, 34.0);
+        let y = if app.lesson.is_some() {
+            250.0
+        } else {
+            TOP + 12.0
+        };
+        let r = Rect::new(x, y, w, 34.0);
         ui.paint.rect(r, 3.0, rgba(0x2c1d12, 0.95));
         ui.write(r, s, 17.0, Face::SerifBold, ui.theme.accent, Align::Centre);
     }
@@ -284,7 +291,7 @@ fn card(app: &App, d: &Desk, ui: &mut Ui<Act>, case: &Case, mut r: Rect) {
             )
         } else {
             format!(
-                "{} ({} interest): {} reported there, {} reported coming, {} more could be there in time. Weighed by how sure we are: about {:.1}.",
+                "{} ({}): {} reported there, {} reported coming, {} more could be there in time. Weighed by how sure we are: about {:.1}.",
                 p.name(),
                 words::interest(d.interest(case, p)),
                 a,
@@ -612,7 +619,7 @@ fn opened(d: &Desk, ui: &mut Ui<Act>, p: &Report, area: Rect) {
     prose(ui, &mut a, &words::wording(p), 15.0, INK);
     let copies = d.echoes(p).count();
     let note = if let Some(f) = p.found {
-        words::found(f).to_string()
+        words::found(f)
     } else if p.asked {
         format!(
             "We have asked at {}. The answer is on its way.",
@@ -927,7 +934,10 @@ fn bottom(app: &App, d: &Desk, ui: &mut Ui<Act>) {
     let x = LEFT + (ui.width() - LEFT - RIGHT - w) * 0.5;
     let h = match pick {
         Pick::Own(_) => 270.0,
-        Pick::Rival(_) => 190.0,
+        Pick::Rival(f) => {
+            let lines = d.belief(f).map_or(1, |b| words::why(d, b).len());
+            88.0 + 22.0 * (lines + d.open_cases().count()) as f32
+        }
         Pick::Quarrel(_) => 236.0,
         Pick::Port(_) | Pick::Wire(_) => 150.0,
     };
@@ -1201,7 +1211,7 @@ fn dossier(d: &Desk, ui: &mut Ui<Act>, b: &Belief, r: &mut Rect) {
         ),
     );
     r.take_top(5.0);
-    for s in words::why(d, b).iter().take(4) {
+    for s in &words::why(d, b) {
         prose(ui, r, s, 15.5, t.text);
     }
     let cases: Vec<Case> = d.open_cases().copied().collect();

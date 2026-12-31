@@ -90,7 +90,7 @@ fn mark(
         0.0,
     );
     ui.paint
-        .rect(card, 3.0, PAPER.with_alpha(0.35 + 0.6 * alpha));
+        .rect(card, 3.0, PAPER.with_alpha(0.5 + 0.45 * alpha));
     ship(ui, [at[0] - 7.0, at[1] + 1.5], 0.82, c, false);
     ui.paint
         .text(at[0] + 8.5, at[1] - 10.5, strength, 15.0, Face::Bold, c);
@@ -496,7 +496,7 @@ pub fn draw(app: &App, ui: &mut Ui<Act>, now: &Now, part: f32) {
         let at = [x + dx, y + dy];
         let owner = atlas().squadron(b.fleet).owner;
         let days = d.now.saturating_sub(b.seen) / DAY;
-        let alpha = (b.sure as f32 / 100.0 * (1.0 - days.min(40) as f32 / 70.0)).clamp(0.28, 1.0);
+        let alpha = (b.sure as f32 / 100.0 * (1.0 - days.min(40) as f32 / 70.0)).clamp(0.45, 1.0);
         // Doubt grows with every day of silence.
         let blot = (days as f32 * 0.9).min(34.0);
         if days > 1 && !asked.contains(&b.fleet) {
