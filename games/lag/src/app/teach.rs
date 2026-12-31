@@ -42,7 +42,9 @@ fn best(d: &Desk) -> Option<(Fleet, &'static str)> {
 impl Lesson {
     pub fn saw(&mut self, a: &Act) {
         match a {
-            Act::Pick(Pick::Quarrel(_)) if !self.wrote => self.looked = true,
+            Act::Pick(Pick::Quarrel(_)) | Act::Look(Pick::Quarrel(_)) if !self.wrote => {
+                self.looked = true;
+            }
             Act::Pick(Pick::Own(_)) => self.wrote = true,
             Act::Pick(Pick::Quarrel(_) | Pick::Port(_)) => self.aimed |= self.wrote,
             Act::Send => self.sent |= self.aimed,
