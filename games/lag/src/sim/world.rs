@@ -1409,7 +1409,8 @@ impl World {
     fn meet(&mut self, f: Fleet) {
         let Some(s) = self.ship(f) else { return };
         let (me, at) = (s.owner, s.at);
-        for enemy in me.rivals().filter(|e| self.war[me][*e]) {
+        let war = self.war[me];
+        for enemy in me.rivals().filter(|e| war[*e]) {
             let there = |w: &World, p: Power| -> Vec<Fleet> {
                 w.ships
                     .iter()
