@@ -242,7 +242,7 @@ fn chores(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<Order> {
     let mut orders = Vec::new();
     let p = &w.palaces[me];
     let f = w.forecast(me);
-    let hungry = f.hunger > 0.04 || f.left < 0.1 * f.need;
+    let hungry = f.hunger > 0.04 || f.left < 0.4 * t.reserve * f.need;
     if hungry != p.rationing {
         orders.push(Order::Ration(hungry));
     }

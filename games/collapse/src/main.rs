@@ -1,10 +1,12 @@
 //! `collapse`: the game. `collapse --evidence` plays many centuries with bots and prints what they
-//! show; `--seeds N`, `--first N`, `--parts 1,2`, `--set rule=value` change what is measured.
+//! show; `--seeds N`, `--first N`, `--parts 1,2`, `--set rule=value` change what is
+//! measured, and `--story SEED` tells one century instead.
 
-use collapse::evidence::{Plan, report};
+use collapse::evidence::{Plan, report, story};
 use collapse::sim::Rules;
 
 fn evidence(args: &[String]) -> Result<(), String> {
+    let mut told = None;
     let mut plan = Plan {
         first: 1000,
         seeds: 200,
@@ -21,6 +23,7 @@ fn evidence(args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("{flag} {value}: {e}"))
         };
         match flag.as_str() {
+            "--story" => told = Some(whole()?),
             "--seeds" => plan.seeds = whole()?,
             "--first" => plan.first = whole()?,
             "--parts" => plan.parts = value.split(',').filter_map(|p| p.parse().ok()).collect(),
@@ -34,7 +37,11 @@ fn evidence(args: &[String]) -> Result<(), String> {
             _ => return Err(format!("unknown argument {flag}")),
         }
     }
-    println!("{}", report(&plan));
+    let text = match told {
+        Some(seed) => story(seed, &plan.rules),
+        None => report(&plan),
+    };
+    println!("{text}");
     Ok(())
 }
 

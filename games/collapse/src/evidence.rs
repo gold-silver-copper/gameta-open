@@ -16,7 +16,7 @@ pub struct Plan {
     pub first: u64,
     pub seeds: u64,
     pub rules: Rules,
-    /// Which parts, by number: 1, 2, 3, 4, 6. Empty is all.
+    /// Which parts, by number: 0 (how palaces fall), 1, 2, 3, 4, 6. Empty is all.
     pub parts: Vec<u32>,
 }
 
@@ -93,7 +93,9 @@ pub fn report(plan: &Plan) -> String {
         plan.first,
         plan.first + plan.seeds
     );
-    let parts: [(u32, fn(&Plan, &mut String)); 5] = [
+    type Part = fn(&Plan, &mut String);
+    let parts: [(u32, Part); 6] = [
+        (0, causes),
         (1, skill),
         (2, matrix),
         (3, ablation),
@@ -630,4 +632,103 @@ fn probe(plan: &Plan, out: &mut String) {
         "  The best choice is worth {} over waiting and {} over the middle option.",
         real.over_waiting, real.over_middle
     );
+}
+
+/// How palaces fall, and what happens in each fifth of a century.
+fn causes(plan: &Plan, out: &mut String) {
+    let seeds: Vec<u64> = (plan.first..plan.first + plan.seeds).collect();
+    let games = all(&seeds, |seed| {
+        play(
+            World::new(*seed, plan.rules.clone()),
+            &company(*seed),
+            |_| {},
+        )
+        .log
+    });
+    type Is = fn(&Event) -> bool;
+    let kinds: [(&str, Is); 14] = [
+        ("palace burned", |e| matches!(e, Event::Burned(..))),
+        ("palace abandoned", |e| matches!(e, Event::Abandoned(_))),
+        ("plundered", |e| matches!(e, Event::Plundered(..))),
+        ("attack held off", |e| matches!(e, Event::Repelled(..))),
+        ("people taken in", |e| matches!(e, Event::Admitted(..))),
+        ("people fed", |e| matches!(e, Event::Fed(..))),
+        ("gates shut on them", |e| matches!(e, Event::TurnedAway(..))),
+        ("hunger", |e| matches!(e, Event::Hunger(..))),
+        ("province rose", |e| matches!(e, Event::Rising(..))),
+        ("quake", |e| matches!(e, Event::Quake(_))),
+        ("plague", |e| matches!(e, Event::Plague(_))),
+        ("delivery missed", |e| matches!(e, Event::Missed(..))),
+        ("oath broken", |e| {
+            matches!(e, Event::Ended(_, _, crate::sim::End::Broken(_)))
+        }),
+        ("skimmer caught", |e| matches!(e, Event::SkimFound(..))),
+    ];
+    let _ = writeln!(
+        out,
+        "\nE0  What happens, a century of the usual company, by its fifths."
+    );
+    for (name, is) in kinds {
+        let mut fifths = [0.0_f32; 5];
+        for (year, _) in games.iter().flatten().filter(|(_, e)| is(e)) {
+            let k = usize::from(*year) * 5 / usize::from(plan.rules.last_year());
+            if let Some(n) = fifths.get_mut(k) {
+                *n += 1.0 / games.len().max(1) as f32;
+            }
+        }
+        let _ = write!(out, "  {name:20}");
+        for n in fifths {
+            let _ = write!(out, "{n:8.1}");
+        }
+        let _ = writeln!(out, "{:10.1}", fifths.iter().sum::<f32>());
+    }
+}
+
+/// One century told year by year, for reading.
+pub fn story(seed: u64, rules: &Rules) -> String {
+    let company = company(seed);
+    let mut out = String::new();
+    let w = play(World::new(seed, rules.clone()), &company, |w| {
+        if w.year.is_multiple_of(5) {
+            let _ = write!(out, "      {}: ", w.year_bc());
+            for (seat, p) in w.palaces.iter() {
+                let mark = if p.standing() { "" } else { "+" };
+                let _ = write!(
+                    out,
+                    "{}{mark} {:.0}p {:.0}g {:.1}b  ",
+                    &seat.name(),
+                    p.people(),
+                    p.store[crate::sim::Good::Grain],
+                    p.bronze
+                );
+            }
+            let _ = writeln!(out);
+        }
+    });
+    for (seat, bot) in company.iter() {
+        let s = w.score(seat);
+        let _ = writeln!(
+            out,
+            "{:12} {:9} lived {:3.0} remembered {:3.0} legacy {:3.0}",
+            seat.name(),
+            bot.name(),
+            s.lived,
+            s.remembered,
+            s.legacy()
+        );
+    }
+    for (year, e) in w.log.iter().filter(|(_, e)| {
+        !matches!(
+            e,
+            Event::Offered(..) | Event::Sealed(..) | Event::Fired(..) | Event::Missed(..)
+        )
+    }) {
+        let _ = writeln!(
+            out,
+            "{} {}",
+            crate::words::bc(*year),
+            crate::words::event(e, Seat::Ugarit)
+        );
+    }
+    out
 }
