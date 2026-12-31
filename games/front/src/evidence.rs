@@ -305,8 +305,12 @@ fn orders(sim: &Sim, p: u8, what: Choice) -> Option<Vec<Order>> {
     }
 }
 
+/// By point, then by choice: its mean outcome and every run's; `None` where the
+/// choice was not open.
+type Found = Vec<Vec<Option<(f32, Vec<f32>)>>>;
+
 /// Mean outcome of each choice over the same streams of luck, by point.
-fn probe(points: &[(Table, u8)], choices: &[Choice], streams: u64) -> Vec<Vec<Option<(f32, Vec<f32>)>>> {
+fn probe(points: &[(Table, u8)], choices: &[Choice], streams: u64) -> Found {
     let jobs: Vec<(usize, usize, u64)> = (0..points.len())
         .flat_map(|a| (0..choices.len()).flat_map(move |b| (0..streams).map(move |s| (a, b, s))))
         .collect();
@@ -333,9 +337,9 @@ fn probe(points: &[(Table, u8)], choices: &[Choice], streams: u64) -> Vec<Vec<Op
         }
         Some(worth(&table.sim, *p))
     });
-    let mut out = vec![vec![None; choices.len()]; points.len()];
+    let mut out: Found = vec![vec![None; choices.len()]; points.len()];
     for ((a, b, _), got) in jobs.iter().zip(made) {
-        let Some(slot) = out.get_mut(*a).and_then(|r: &mut Vec<Option<(f32, Vec<f32>)>>| r.get_mut(*b)) else { continue };
+        let Some(slot) = out.get_mut(*a).and_then(|r| r.get_mut(*b)) else { continue };
         if let Ok(Some(v)) = got {
             slot.get_or_insert_with(|| (0.0, Vec::new())).1.push(v);
         }
@@ -348,7 +352,7 @@ fn probe(points: &[(Table, u8)], choices: &[Choice], streams: u64) -> Vec<Vec<Op
 
 /// Prints what a probe found; gives back whether one choice rules and which
 /// choices do nothing at all.
-fn report(name: &str, choices: &[Choice], found: &[Vec<Option<(f32, Vec<f32>)>>]) -> (Option<Choice>, Vec<Choice>) {
+fn report(name: &str, choices: &[Choice], found: &Found) -> (Option<Choice>, Vec<Choice>) {
     let mut best = vec![0usize; choices.len()];
     let mut open = vec![0usize; choices.len()];
     let mut same = vec![0usize; choices.len()];

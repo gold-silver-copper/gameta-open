@@ -98,8 +98,11 @@ pub const CITIES: &[Seat] = &[
 pub const CAPITALS: [&str; 8] =
     ["Paris", "Hamburg", "Vienna", "Kiev", "London", "Madrid", "Stockholm", "Ankara"];
 
+/// Latitude and longitude.
+type Place = (f32, f32);
+
 /// Waters narrow enough to ferry an army and its bread across.
-pub const STRAITS: &[((f32, f32), (f32, f32))] = &[
+pub const STRAITS: &[(Place, Place)] = &[
     ((51.10, 1.10), (50.80, 1.80)),   // Dover
     ((55.65, 12.40), (55.65, 13.20)), // the Sound
     ((55.45, 9.60), (55.50, 11.90)),  // the Belts
