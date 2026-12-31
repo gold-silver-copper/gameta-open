@@ -1627,8 +1627,8 @@ impl Game {
             return;
         }
         let other = c.teacher();
-        let gets = match c.seen.suggest(&c.books, c.me, other) {
-            Some((Pact::Trade { take, .. }, _)) => take.good.name(),
+        let gets = match c.offer(other) {
+            Some(Pact::Trade { take, .. }) => take.good.name(),
             _ => "what you lack",
         };
         let text = match c.lesson {

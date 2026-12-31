@@ -113,6 +113,9 @@ pub struct Campaign {
     pub smoke: Vec<(Seat, f64)>,
 }
 
+/// How far the scribe wants the other court to lean before he calls figures fair.
+const SAFE: f32 = 1.1;
+
 /// One past the last lesson.
 pub const LESSONS: usize = 7;
 
@@ -464,18 +467,24 @@ impl Campaign {
     /// The court the first lesson points at: who can best give what this one lacks.
     pub fn teacher(&self) -> Seat {
         let gain = |s: &Seat| {
-            self.seen
-                .suggest(&self.books, self.me, *s)
-                .map_or(0.0, |(_, v)| v)
+            let safe = self.seen.suggest_for(&self.books, self.me, *s, SAFE);
+            safe.map_or(0.0, |(_, v)| v)
         };
+
         let others = Seat::ALL.into_iter().filter(|s| *s != self.me);
         others
             .max_by(|a, b| gain(a).total_cmp(&gain(b)))
             .unwrap_or(Seat::Enkomi)
     }
+    /// What the scribe would write: figures the other court will almost surely take, or, where
+    /// there are none, any it might.
+    pub fn offer(&self, to: Seat) -> Option<Pact> {
+        let at = |margin| self.seen.suggest_for(&self.books, self.me, to, margin);
+        at(SAFE).or_else(|| at(0.35)).map(|(pact, _)| pact)
+    }
 
     fn compose(&mut self, to: Seat) {
-        let fair = self.seen.suggest(&self.books, self.me, to).map(|(p, _)| p);
+        let fair = self.offer(to);
         let (give, take) = match fair {
             Some(Pact::Trade { give, take }) => (give, take),
             _ => (

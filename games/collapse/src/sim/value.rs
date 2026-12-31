@@ -124,6 +124,18 @@ impl World {
     /// The best trade `seat` could write to `other`: what it lacks most of what the other can
     /// spare, for the least the other would take. None when there is nothing in it for both.
     pub fn suggest(&self, l: &Ledger, seat: Seat, other: Seat) -> Option<(Pact, f32)> {
+        self.suggest_for(l, seat, other, 0.35)
+    }
+
+    /// As [`World::suggest`], where the other must lean towards it by `margin`: what one court
+    /// guesses of another's books may be wrong by as much.
+    pub fn suggest_for(
+        &self,
+        l: &Ledger,
+        seat: Seat,
+        other: Seat,
+        margin: f32,
+    ) -> Option<(Pact, f32)> {
         let mut best: Option<(Pact, f32)> = None;
         for want in Good::ALL {
             let (spare, lack) = (l.spare(other, want), -l.spare(seat, want));
@@ -162,7 +174,7 @@ impl World {
                         give: Load { good: pay, amount },
                         take,
                     };
-                    if self.leaning(l, other, seat, &pact, false) < 0.35 {
+                    if self.leaning(l, other, seat, &pact, false) < margin {
                         continue;
                     }
                     let mine = self.leaning(l, seat, other, &pact, true);

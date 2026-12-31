@@ -2,8 +2,9 @@
 #![allow(clippy::unwrap_used)]
 
 use board::Play;
-use collapse::game::{Game, Stage, setup};
-use collapse::sim::{Clay, Seat};
+use collapse::evidence::company;
+use collapse::game::{Campaign, Game, Stage, setup};
+use collapse::sim::{Clay, Order, Rules, Seat, World, bots};
 
 fn game() -> Play<Game> {
     let pixels = "1600x1000".parse().unwrap();
@@ -113,4 +114,34 @@ fn every_court_can_be_played() {
         }
         assert_eq!((p.game().c.me, p.game().c.world.year), (seat, 12));
     }
+}
+
+/// The first thing a stranger is told to do must work, whoever they play.
+#[test]
+fn what_the_first_lesson_suggests_is_nearly_always_sealed() {
+    let (mut sealed, mut offers) = (0, 0);
+    for seed in 0..12 {
+        for me in Seat::ALL {
+            let c = Campaign::new(seed, me);
+            let to = c.teacher();
+            let Some(pact) = c.offer(to) else { continue };
+            offers += 1;
+            let mut w = World::new(seed, Rules::default());
+            let bots = company(seed);
+            bots::year(&mut w, &bots, Some((me, vec![Order::Offer { to, pact }])));
+            bots::year(&mut w, &bots, Some((me, Vec::new())));
+            sealed +=
+                usize::from(w.desk(me).any(|t| {
+                    t.from == me && t.to == to && t.sealed() && t.written == 0 && t.id > 6
+                }));
+        }
+    }
+    assert!(
+        offers >= 100,
+        "only {offers} of 120 first lessons had an offer to make"
+    );
+    assert!(
+        sealed * 100 >= offers * 85,
+        "{sealed} of {offers} were sealed"
+    );
 }
