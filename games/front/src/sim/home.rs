@@ -18,7 +18,7 @@ impl Sim {
                 *m += c.points * rate;
             }
         }
-        let gift = self.rules.gift;
+        let (gift, make) = (self.rules.gift, self.rules.make);
         let mut men = [0.0f32; POWERS];
         let mut tanks = [0.0f32; POWERS];
         let mut armies = [0.0f32; POWERS];
@@ -35,8 +35,8 @@ impl Sim {
             for (work, dial) in w.works.iter_mut().zip(w.dials) {
                 *work += (dial * output - *work) * 0.69 / LEAD;
             }
-            w.shells = (w.shells + 0.55 * get(&w.works, SHELLS)).min(w.born * 12.0);
-            w.fuel = (w.fuel + 0.05 * get(&w.works, TANKS)).min(w.born * 4.0);
+            w.shells = (w.shells + make * get(&w.works, SHELLS)).min(w.born * 8.0);
+            w.fuel = (w.fuel + 0.06 * get(&w.works, TANKS)).min(w.born * 4.0);
             let part = get(&made, p) / 29.0;
             let bread = get(&w.works, BREAD) / w.born.max(1.0);
             // The barracks fill an army up to its size and little more.

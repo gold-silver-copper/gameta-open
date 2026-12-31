@@ -2,7 +2,10 @@
 
 pub mod bots;
 pub mod evidence;
+pub mod game;
 pub mod ground;
 pub mod layer;
+pub mod screen;
 pub mod sim;
+pub mod sound;
 pub mod war;

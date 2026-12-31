@@ -352,7 +352,7 @@ impl Bot {
                 }
             }
             Style::Planner => {
-                if running < 2 && self.rng.chance(0.6) {
+                if running < 2 && self.rng.chance(0.3) {
                     self.rehearse(sim, p, fresh, out);
                 }
             }
@@ -378,7 +378,7 @@ impl Bot {
                 let s = |i: &Idea| (1.0 + i.points) * i.odds.min(3.0) / (4.0 + i.depth);
                 s(b).total_cmp(&s(a))
             });
-            all.extend(some.into_iter().take(3));
+            all.extend(some.into_iter().take(2));
         }
         if all.is_empty() {
             return;
@@ -392,7 +392,7 @@ impl Bot {
                     return f32::MIN;
                 }
             }
-            for _ in 0..45 {
+            for _ in 0..40 {
                 fork.tick();
             }
             worth(&fork, p)

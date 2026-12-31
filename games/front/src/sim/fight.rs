@@ -112,7 +112,7 @@ impl Sim {
             b.power *= self.going(b.to) * (1.0 + 0.4 * (self.sky(p, q) - 0.5) * (1.0 - 0.5 * cold));
             felt.add(b.to, b.power);
         }
-        let blood = self.rules.blood;
+        let (blood, fire) = (self.rules.blood, self.rules.fire);
         let mut hit: Vec<usize> = blows.iter().map(|b| b.to).collect();
         hit.sort_unstable();
         hit.dedup();
@@ -126,9 +126,10 @@ impl Sim {
             let push = (guard / felt.at(b.to).max(0.05)).min(2.0);
             self.ready.add(b.from, -self.rules.strain * (0.5 + 0.7 * push) * share.min(1.0));
             self.dig.set(b.from, 0.0);
+            let tanks = self.armour.at(b.from) * share.min(1.0);
             if let Some(w) = self.power_mut(self.owner.at(b.from)) {
-                w.shells = (w.shells - 0.05 * b.power).max(0.0);
-                w.fuel = (w.fuel - 0.01 * b.power).max(0.0);
+                w.shells = (w.shells - fire * b.power).max(0.0);
+                w.fuel = (w.fuel - 0.02 * tanks).max(0.0);
             }
         }
         let mut fell: Vec<usize> = Vec::new();
@@ -308,9 +309,17 @@ impl Sim {
             }
         }
         for (_, p, at, gone) in taken {
-            if gone > 0.8 {
+            // One pocket is one piece of news, which grows.
+            let region = self.land.cell(at).region;
+            let (day, land) = (self.day, self.land.clone());
+            let old = self.news.iter_mut().rev().take_while(|n| n.day + 60 > day).find(|n| {
+                n.kind == Kind::Pocket && n.who == p && land.cell(usize::from(n.at)).region == region
+            });
+            if let Some(n) = old {
+                n.size += gone;
+            } else if gone > 0.25 {
                 let place = self.place(at);
-                self.tell(Kind::Pocket, p, p, at, gone, format!("{} lays down arms in the pocket near {place}", get(&NAMES, p)));
+                self.tell(Kind::Pocket, p, p, at, gone, format!("{} is cut off near {place}", get(&NAMES, p)));
             }
         }
     }

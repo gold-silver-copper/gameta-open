@@ -1,0 +1,7 @@
+frames 40
+shot 1-title
+cursor #Go_to_war
+mouse tap left
+frames 120
+shot 2-first-lesson
+status

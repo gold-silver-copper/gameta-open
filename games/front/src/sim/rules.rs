@@ -36,6 +36,12 @@ pub struct Rules {
     pub rail_cap: f32,
     pub road_cap: f32,
     pub hill_cap: f32,
+    /// Shells fired a day for each unit of an attack's strength, and made for
+    /// each point of industry on them.
+    pub fire: f32,
+    pub make: f32,
+    /// Days before a young war can be talked about.
+    pub pride: f32,
     /// How far the enemy's strength is misjudged at best.
     pub fog: f32,
     /// Chance's share of a battle.
@@ -76,6 +82,9 @@ impl Default for Rules {
             rail_cap: 34.0,
             road_cap: 7.0,
             hill_cap: 2.0,
+            fire: 0.12,
+            make: 0.2,
+            pride: 150.0,
             fog: 0.25,
             luck: 0.18,
             recruits: 0.16,

@@ -148,8 +148,9 @@ impl Sim {
         let force = ((us - them) / (us + them).max(1.0) * 2.5).clamp(-1.0, 1.0);
         let left = ((self.rules.days - self.day as f32) / 300.0).clamp(0.0, 1.0);
         let hope = 7.0 * (0.6 * flow + 0.6 * force) * left;
-        let young = (90.0 - (self.day - self.war_since(p, q).min(self.day)) as f32).max(0.0) / 90.0;
-        let weary = 6.0 * (own.tired / 60.0) * (own.tired / 60.0) - 5.0 * young + 0.8;
+        let pride = self.rules.pride;
+        let young = (pride - (self.day - self.war_since(p, q).min(self.day)) as f32).max(0.0) / pride;
+        let weary = 6.0 * (own.tired / 60.0) * (own.tired / 60.0) - 8.0 * young + 0.8;
         // Someone else grows too large: better to be free for him.
         let third = (0..GREAT as u8).filter(|r| *r != p && *r != q).map(|r| self.fear(r)).fold(0.0f32, f32::max);
         let ours = if self.enemies(q).count() > 1 { 2.5 } else { 0.0 };
