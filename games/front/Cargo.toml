@@ -8,6 +8,7 @@ description = "War as a continuous field: armies are density, supply is flow, an
 
 [dependencies]
 ab_glyph.workspace = true
+board = { path = "../../engine/board" }
 bytemuck.workspace = true
 compose.workspace = true
 engine = { package = "stage", path = "../../engine/stage" }
