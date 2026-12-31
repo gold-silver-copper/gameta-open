@@ -156,7 +156,7 @@ pub fn draw(e: &Ending, ui: &mut Ui<Act>, _now: &Now) {
         if let Some(at) = ui.at(s.lat, s.lon) {
             ui.paint.disc(at, 2.6, INK);
         }
-        let mut n = Name::new((s.lat - 1.6, s.lon), s.name, 12.0, INK);
+        let mut n = Name::new((s.lat, s.lon), s.name, 12.0, INK).under(3.0);
         n.face = Face::Italic;
         names.push(n);
     }

@@ -413,7 +413,7 @@ fn ports(app: &App, d: &Desk, ui: &mut Ui<Act>, time: f64, names: &mut Vec<Name>
             r,
             &format!("{}. {state}{watch} News from here takes {days}.", s.name),
         );
-        let drop = if open.is_some() { 21.0 } else { 13.0 };
+        let drop = if open.is_some() { 11.0 } else { 5.0 };
         let mut n = Name::new((s.lat, s.lon), s.name, size, INK);
         n.halo = halo;
         n.rank = rank + if target { 10.0 } else { 0.0 };
@@ -422,20 +422,8 @@ fn ports(app: &App, d: &Desk, ui: &mut Ui<Act>, time: f64, names: &mut Vec<Name>
         } else {
             Face::Italic
         };
-        // Names sit under their ports whatever the zoom.
-        if let Some(q) = below(ui, (s.lat, s.lon), drop) {
-            n.at = q;
-        }
-        names.push(n);
+        names.push(n.under(drop));
     }
-}
-
-/// The place that is drawn `units` below another.
-fn below(ui: &Ui<Act>, p: Point, units: f32) -> Option<Point> {
-    let a = ui.at(p.0, p.1)?;
-    let b = ui.at(p.0 - 1.0, p.1)?;
-    let step = (b[1] - a[1]).max(0.5);
-    Some((p.0 - f64::from(units / step), p.1))
 }
 
 pub fn draw(app: &App, ui: &mut Ui<Act>, now: &Now, part: f32) {
