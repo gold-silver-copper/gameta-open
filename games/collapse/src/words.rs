@@ -158,7 +158,12 @@ pub fn event(e: &Event, me: Seat) -> String {
             )
         }
         Event::Aided(a, b, much) => {
-            format!("{} sent {much:.0} grain to {} as a brother", n(a), n(b))
+            let much = if much < 1.0 {
+                "a little".into()
+            } else {
+                format!("{much:.0}")
+            };
+            format!("{} sent {much} grain to {} as a brother", n(a), n(b))
         }
         Event::Marched(a, b) => format!("{} sent an army against {}", n(a), n(b)),
         Event::Raised(a, d) => format!("{} raised a stone: {}", n(a), deed(d)),

@@ -1139,6 +1139,9 @@ impl Game {
             let state = match tablet.clay {
                 Clay::Offered if tablet.to == c.me => "for your seal".to_string(),
                 Clay::Offered => "on its way".to_string(),
+                _ if !tablet.fired() && *tablet.asked.side(tablet.from == c.me) => {
+                    "kiln asked for".to_string()
+                }
                 _ => format!("{}, {left} years", words::clay(tablet)),
             };
             let mine = tablet.from == c.me;
@@ -1252,6 +1255,9 @@ impl Game {
         let words = match t.clay {
             Clay::Offered if mine => "It is on the road, unsealed. You will hear next year.",
             Clay::Offered => "Press your seal, or let it lie: next year it is dust.",
+            Clay::Wet if *t.asked.side(mine) => {
+                "You have asked for the kiln. They will agree when they trust your word, about 60 in 100, and gain by it. Deliver, and wait."
+            }
             Clay::Wet => {
                 "Wet. Either of you can change it or wipe it, and so can whoever carries it. In a hard year they will send what is over, or nothing."
             }
@@ -1275,7 +1281,7 @@ impl Game {
                 let tip = if asked {
                     "They have asked. It is free to agree."
                 } else {
-                    "Ask them to fire it (1 seal). They agree next year if they trust you and gain by it. The two copies are compared first: whoever changed the figures on the way is found out."
+                    "Ask them to fire it (1 seal). They agree once they gain by it and trust your word about 60 in 100: every year you deliver raises it. The two copies are compared first, so whoever changed the figures on the way is found out."
                 };
                 ways.push((
                     if asked { "Fire it" } else { "Ask for the kiln" },

@@ -255,3 +255,44 @@ fn what_a_court_offers_the_other_would_take() {
         }
     }
 }
+
+#[test]
+fn what_is_kept_back_is_kept_back_for_one_year() {
+    let mut w = World::new(4, Rules::default());
+    let (me, id) = (Seat::Babylon, w.desk(Seat::Babylon).next().unwrap().id);
+    let owed = |w: &World| w.forecast(me).owed;
+    let before = owed(&w);
+    assert!(before > 0.0);
+    assert!(w.give(me, &Order::Withhold { tablet: id }));
+    assert!(owed(&w) < before);
+    let mut quiet = Seats::from_fn(|_| Vec::new());
+    quiet[me] = vec![Order::Withhold { tablet: id }];
+    let mut w = World::new(4, Rules::default());
+    w.step(&quiet);
+    assert_eq!(
+        owed(&w),
+        before,
+        "the ledger forgets a promise that is owed"
+    );
+}
+
+/// With the omens made true and nobody giving orders, the ledger's word is what happens.
+#[test]
+fn the_forecast_is_the_year() {
+    for seed in 0..10 {
+        let w = World::new(seed, Rules::default());
+        for me in Seat::ALL {
+            let mut w = w.seen_by(me, seed);
+            let said = w.forecast(me);
+            w.step(&Seats::from_fn(|_| Vec::new()));
+            let was = w.palaces[me].books;
+            assert!((said.harvest - was.harvest).abs() < 0.01, "{me:?}");
+            assert!(
+                (said.hunger - was.hunger).abs() < 0.08,
+                "{me:?} {} {}",
+                said.hunger,
+                was.hunger
+            );
+        }
+    }
+}

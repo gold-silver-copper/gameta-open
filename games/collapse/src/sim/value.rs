@@ -152,12 +152,13 @@ impl World {
                 // A year's lack, or half a year's use to put by when nothing is lacking.
                 _ => lack.max(0.25 * l.needs[seat][want]).min(spare).min(16.0),
             };
-            if amount < 1.0 || self.has_water(seat, other, want) {
+            // (Loads are whole: a small court's need of most of one is a need of one.)
+            if amount < 0.6 || spare.max(amount) < 1.0 || self.has_water(seat, other, want) {
                 continue;
             }
             let take = Load {
                 good: want,
-                amount: (amount + 0.6).min(spare) as u8,
+                amount: (amount + 0.6).min(spare.max(1.0)) as u8,
             };
             for pay in Good::ALL {
                 let water = pay == Good::Water;

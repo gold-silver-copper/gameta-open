@@ -50,12 +50,6 @@ impl World {
         if self.done() {
             return;
         }
-        for (_, p) in self.palaces.iter_mut() {
-            p.answers.clear();
-        }
-        for t in &mut self.tablets {
-            t.withheld = Default::default();
-        }
         // Whose orders come first changes from year to year.
         let first = self.rng(Salt::Order, 0).below(Seat::ALL.len());
         for seat in Seat::ALL
@@ -78,6 +72,13 @@ impl World {
         self.stir();
         self.march();
         self.roam();
+        // What was said for this year holds for this year alone.
+        for (_, p) in self.palaces.iter_mut() {
+            p.answers.clear();
+        }
+        for t in &mut self.tablets {
+            t.withheld = Default::default();
+        }
         self.age();
         self.year += 1;
         self.read_omens();

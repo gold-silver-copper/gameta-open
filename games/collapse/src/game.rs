@@ -8,8 +8,8 @@ use crate::dig::Dig;
 use crate::evidence::company;
 use crate::sim::bots::{self, Bot};
 use crate::sim::{
-    Answer, Approach, Clay, End, Event as News, Good, Ledger, Load, Order, Pact, Rules, Seat, Seats,
-    World,
+    Answer, Approach, Clay, End, Event as News, Good, Ledger, Load, Order, Pact, Rules, Seat,
+    Seats, World,
 };
 use crate::sound::Sound;
 use crate::words;
