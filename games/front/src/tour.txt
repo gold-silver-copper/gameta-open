@@ -1,0 +1,70 @@
+frames 60
+shot 1-title
+cursor #Go_to_war
+mouse tap left
+frames 120
+cursor #Next
+mouse tap left
+frames 30
+shot 2-trace-the-arrow
+cursor #No_lessons
+mouse tap left
+key tap Digit2
+frames 2
+cursor @46.9,5.6
+mouse down left
+frames 2
+cursor @47.6,6.6
+frames 2
+cursor @48.4,7.6
+frames 2
+cursor @49.2,8.2
+frames 2
+cursor @50.1,8.7
+frames 2
+cursor @50.6,9.3
+frames 2
+mouse up left
+frames 4
+shot 3-the-card
+status
+cursor #Gen._Moreau
+mouse tap left
+frames 6
+shot 4-a-forecast
+cursor #Order_it
+mouse tap left
+frames 2
+status
+cursor #fast
+mouse tap left
+frames 480
+shot 5-the-trains-run
+status
+frames 330
+shot 6-it-rolls
+key tap Digit6
+frames 60
+shot 7-supply
+key tap Digit6
+cursor #Powers
+mouse tap left
+frames 10
+cursor #As_the_front_runs
+mouse tap left
+frames 10
+shot 8-a-border
+status
+key tap Escape
+cursor #rush
+mouse tap left
+frames 1300
+shot 9-winter
+status
+frames 6000
+status
+frames 420
+shot 10-the-ending
+frames 900
+shot 11-what-decided-it
+status

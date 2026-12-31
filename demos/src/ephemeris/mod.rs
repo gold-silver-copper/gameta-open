@@ -30,6 +30,7 @@ impl engine::Demo for Ephemeris {
         flare_rays: [60.0, 12.0, 0.45],
         water: false,
         flash_lifts: false,
+        vignette: 0.45,
     };
     const SCORE: &'static dyn engine::music::Score = &music::Music;
     type Scene = gfx::Gfx;
