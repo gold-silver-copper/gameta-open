@@ -102,7 +102,7 @@ pub fn number(p: &mut Paint, [x, y]: [f32; 2], n: u8, size: f32, l: Look) -> f32
     let mut at = x;
     let tens = n / 10;
     let step = size * 0.4;
-    for k in 0..tens {
+    for _ in 0..tens {
         let mid = [at + step * 0.2, y + size * 0.5];
         for turn in [-1.0, 1.0] {
             let tip = [step * 0.75, turn * size * 0.36];

@@ -498,7 +498,7 @@ impl Game {
         let (c, w) = (&self.c, &self.c.seen);
         let t = ui.theme;
         let h = ui.height();
-        let tall = if self.c.standing() { 588.0 } else { 330.0 };
+        let tall: f32 = if self.c.standing() { 588.0 } else { 330.0 };
         let mut r = ui.panel(Rect::new(12.0, 80.0, 318.0, tall.min(h - 90.0)));
         let p = &w.palaces[c.me];
         let mut head = r.take_top(30.0);
