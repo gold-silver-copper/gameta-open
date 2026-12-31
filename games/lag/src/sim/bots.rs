@@ -81,6 +81,10 @@ impl Style {
             lies: k("lies", base.3),
             keep: k("keep", base.4),
             quiet: false,
+            turns: k(
+                "turns",
+                i32::from(matches!(self, Style::Wire | Style::Sceptic | Style::Fox)),
+            ) != 0,
             sail_with: if self == Style::Nelson {
                 Resolve::UnlessSeen
             } else {
@@ -104,6 +108,8 @@ struct Nature {
     decide: bool,
     /// Percent of the quarrels it lies about.
     lies: i32,
+    /// Whether it calls a squadron away from a quarrel it thinks lost.
+    turns: bool,
     /// Money kept back for the season's small expenses.
     keep: i32,
 }
@@ -261,13 +267,26 @@ impl Bot {
         let mut sent: Vec<(Place, i32)> = Vec::new();
         for f in &desk.fleets {
             let here = f.bound();
-            let busy = cases.iter().any(|c| Desk::case_place(c) == here);
-            if f.strength <= 0 || busy || f.pending.is_some() || f.last_page().descend {
+            let busy = cases.iter().find(|c| Desk::case_place(c) == here);
+            // One who reads the wires turns round when a quarrel is lost.
+            let lost = busy.is_some_and(|c| {
+                let w = desk.weigh_up(c);
+                let most = desk.me.rivals().map(|r| w[r].expected).max().unwrap_or(0);
+                n.turns && odds(desk.ours(here, c.deadline) * 10, most) < 300
+            });
+            if f.strength <= 0
+                || (busy.is_some() && !lost)
+                || f.pending.is_some()
+                || f.last_page().descend
+            {
                 continue;
             }
             let mut best: Option<(i32, &Case)> = None;
             for case in &cases {
                 let place = Desk::case_place(case);
+                if place == here {
+                    continue;
+                }
                 let Some(plan) = desk.plan(f.fleet, place, n.quiet, false) else {
                     continue;
                 };
