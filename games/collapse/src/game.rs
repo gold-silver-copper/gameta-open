@@ -594,6 +594,8 @@ pub struct Game {
     banner: Option<(String, String, f64)>,
     /// The chosen palace is behind a page: the camera should bring it out.
     hidden: Option<Seat>,
+    /// The court the camera has already made room for.
+    looked: Option<Seat>,
 }
 
 /// Each court's colour on the map.
@@ -681,6 +683,7 @@ impl Game {
             dug: 0,
             banner: None,
             hidden: None,
+            looked: None,
         }
     }
 
@@ -841,6 +844,7 @@ impl Game {
                 c.learn();
             }
             Act::Close => {
+                self.looked = None;
                 (c.court, c.tablet, c.draft) = (None, None, None);
             }
             Act::Tablet(id) => {

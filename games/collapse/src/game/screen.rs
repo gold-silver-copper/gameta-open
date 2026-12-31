@@ -44,6 +44,18 @@ impl Game {
             return;
         }
         self.map(ui, now);
+        if let (Some(s), Stage::Play) = (self.c.court, &self.stage)
+            && self.looked != Some(s)
+        {
+            self.looked = Some(s);
+            let site = s.site();
+            let page = Game::middle(ui, 330.0);
+            let edge = ui.width() - 370.0;
+            let free = ui
+                .at(site.lat, site.lon)
+                .is_some_and(|[x, y]| y < page.y && y > 90.0 && x > 350.0 && x < edge);
+            self.hidden = (!free).then_some(s);
+        }
         if matches!(self.stage, Stage::Title) {
             self.title(ui);
         } else {
@@ -59,10 +71,50 @@ impl Game {
                 self.court(ui, s);
             }
             self.lesson(ui);
+            self.banner(ui, now);
         }
         if self.help {
             help(ui);
         }
+    }
+
+    /// A palace is gone: the whole world stops to hear it.
+    fn banner(&self, ui: &mut Screen, now: &Now) {
+        let Some((what, why, at)) = &self.banner else {
+            return;
+        };
+        let since = (now.time - at) as f32;
+        if since > 6.0 {
+            return;
+        }
+        let fade = (since * 3.0).min(1.0) * ((6.0 - since) * 1.2).min(1.0);
+        let r = Rect::new(330.0, ui.height() * 0.3, ui.width() - 682.0, 104.0);
+        let (clear, full) = (rgba(0x140804, 0.0), rgba(0x140804, 0.78 * fade));
+        let edge = |y: f32| Rect::new(r.x, y, r.w, 40.0);
+        ui.paint
+            .shape(edge(r.y - 20.0), 0.0, [clear, full], 0.0, 0.0);
+        let middle = Rect::new(r.x, r.y + 20.0, r.w, r.h - 40.0);
+        ui.paint.rect(middle, 0.0, full);
+        ui.paint
+            .shape(edge(r.bottom() - 20.0), 0.0, [full, clear], 0.0, 0.0);
+        let line = Rect::new(r.x, r.y + 2.0, r.w, 58.0);
+        ui.write(
+            line,
+            what,
+            44.0,
+            Face::SerifBold,
+            rgba(0xffc27a, fade),
+            Align::Centre,
+        );
+        let line = Rect::new(r.x, r.y + 60.0, r.w, 30.0);
+        ui.write(
+            line,
+            why,
+            19.0,
+            Face::Italic,
+            rgba(0xf6e3cb, fade),
+            Align::Centre,
+        );
     }
 
     /// Palaces, people on the road, armies and names.
@@ -368,14 +420,14 @@ impl Game {
         let seals = r.take_left(178.0);
         ui.write(
             Rect::new(seals.x, seals.y - 2.0, seals.w, 20.0),
-            "Seals this year",
+            "Seals to give",
             15.0,
             Face::Italic,
             t.dim,
             Align::Left,
         );
         let have = w.palaces[c.me].seals;
-        for k in 0..4_u8 {
+        for k in 0..3_u8 {
             let r = Rect::new(seals.x + 26.0 * f32::from(k), seals.y + 20.0, 18.0, 23.0);
             let on = k < have;
             ui.paint.shape(
@@ -399,7 +451,7 @@ impl Game {
                 );
             }
         }
-        ui.tip(seals, "Your court's attention. Writing, asking, building and gifts each take a seal; two more are cut every year, and four can be saved.");
+        ui.tip(seals, "Your court's attention. Writing, asking, building and gifts each take a seal; one more is cut every year, and three can be saved.");
         let mut buttons = r.take_right(470.0);
         let ending = c.speed == 0;
         for (label, act, on, wide) in [
@@ -446,7 +498,8 @@ impl Game {
         let (c, w) = (&self.c, &self.c.seen);
         let t = ui.theme;
         let h = ui.height();
-        let mut r = ui.panel(Rect::new(12.0, 80.0, 318.0, h - 80.0 - 170.0));
+        let tall = if self.c.standing() { 588.0 } else { 330.0 };
+        let mut r = ui.panel(Rect::new(12.0, 80.0, 318.0, tall.min(h - 90.0)));
         let p = &w.palaces[c.me];
         let mut head = r.take_top(30.0);
         let people = head.take_right(120.0);
@@ -870,7 +923,9 @@ impl Game {
         let c = &self.c;
         let t = ui.theme;
         let (w, h) = (ui.width(), ui.height());
-        let mut r = ui.panel(Rect::new(w - 382.0, 80.0, 370.0, h - 80.0 - 170.0));
+        let waits = 118.0 * c.matters.len().min(3) as f32;
+        let tall = (270.0 + waits).min(h - 250.0);
+        let mut r = ui.panel(Rect::new(w - 352.0, 80.0, 340.0, tall));
         let title = if c.matters.is_empty() {
             "Nothing waits for you"
         } else {
@@ -894,7 +949,7 @@ impl Game {
         let room = if c.matters.is_empty() {
             0.0
         } else {
-            (r.h * 0.62).min(118.0 * c.matters.len() as f32)
+            waits.min(r.h - 110.0)
         };
         let area = r.take_top(room);
         let size = std::mem::replace(&mut ui.theme.size, 15.0);
@@ -964,29 +1019,21 @@ impl Game {
             .take(60)
             .copied()
             .collect();
-        ui.list("news", r, 38.0, news.len(), |ui, i, row| {
-            let Some((year, e)) = news.get(i) else { return };
+        let mut lines: Vec<(String, gpu::Color)> = Vec::new();
+        for (year, e) in &news {
             let words = format!("{}  {}", words::bc(*year), words::event(e, c.me));
             let col = if words::grave(e, c.me) {
                 rgb(ALARM)
             } else {
                 t.text
             };
-            for (k, l) in ui
-                .paint
-                .wrap(&words, 14.5, t.face, row.w)
-                .iter()
-                .take(2)
-                .enumerate()
-            {
-                ui.write(
-                    Rect::new(row.x, row.y + 18.0 * k as f32, row.w, 18.0),
-                    l,
-                    14.5,
-                    t.face,
-                    col,
-                    Align::Left,
-                );
+            for l in ui.paint.wrap(&words, 14.5, t.face, r.w - 14.0) {
+                lines.push((l, col));
+            }
+        }
+        ui.list("news", r, 19.0, lines.len(), |ui, i, row| {
+            if let Some((l, col)) = lines.get(i) {
+                ui.write(row, l, 14.5, t.face, *col, Align::Left);
             }
         });
     }
@@ -1013,25 +1060,24 @@ impl Game {
     fn shelf(&self, ui: &mut Screen, now: &Now) {
         let c = &self.c;
         let (w, h) = (ui.width(), ui.height());
-        let mut r = ui.panel(Rect::new(12.0, h - 160.0, w - 24.0, 150.0));
-        r = Rect::new(r.x, r.y - 4.0, r.w, r.h + 8.0);
+        // They lie on the map itself: nothing under them but their own shadow.
         let tablets: Vec<&Tablet> = c.seen.desk(c.me).collect();
         let t = ui.theme;
+        let count = tablets.len().min(9) as f32;
+        let from = 342.0;
+        let wide = ((w - from - 366.0 - 64.0) / count.max(6.0)).clamp(84.0, 132.0);
+        let mut r = Rect::new(from, h - 148.0, w - from, 136.0);
         if tablets.is_empty() {
-            ui.write(
-                r,
-                "Your shelf is empty. Choose a court on the map and write to it.",
-                19.0,
-                Face::Italic,
-                t.dim,
-                Align::Centre,
-            );
+            if c.standing() {
+                let note = ui.panel(Rect::new(from + 60.0, h - 62.0, 430.0, 46.0));
+                let words = "No tablets. Choose a court on the map and write to it.";
+                ui.write(note, words, 17.0, Face::Italic, t.dim, Align::Centre);
+            }
             return;
         }
-        let wide = ((r.w - 8.0 * 10.0) / 9.0).min(150.0);
         for tablet in tablets.iter().take(9) {
             let slot = r.take_left(wide);
-            r.take_left(10.0);
+            r.take_left(8.0);
             let mut look = self.look(tablet, now);
             look.over |= ui.press(slot, Act::Tablet(tablet.id));
             clay::slab(&mut ui.paint, slot, look);
@@ -1057,12 +1103,12 @@ impl Game {
                             ink.with_alpha(0.85),
                             Align::Left,
                         );
-                        clay::good(&mut ui.paint, [row.x + 45.0, row.y + 16.0], 10.0, load.good);
+                        clay::good(&mut ui.paint, [row.x + 43.0, row.y + 15.0], 9.5, load.good);
                         clay::number(
                             &mut ui.paint,
-                            [row.x + 62.0, row.y + 4.0],
+                            [row.x + 58.0, row.y + 2.0],
                             load.amount,
-                            24.0,
+                            25.0,
                             look,
                         );
                     }
@@ -1116,10 +1162,10 @@ impl Game {
     /// Where the open tablet, court or draft is drawn: over the map, between the two pages.
     fn middle(ui: &Screen, tall: f32) -> Rect {
         let (w, h) = (ui.width(), ui.height());
-        let wide = (w - 330.0 - 382.0 - 40.0).min(560.0);
+        let wide = (w - 330.0 - 352.0 - 30.0).min(560.0);
         Rect::new(
-            (330.0 + w - 382.0 - wide) * 0.5,
-            h - 170.0 - tall - 6.0,
+            (330.0 + w - 352.0 - wide) * 0.5,
+            h - 158.0 - tall,
             wide,
             tall,
         )
@@ -1287,7 +1333,7 @@ impl Game {
         let c = &self.c;
         let w = &c.seen;
         let t = ui.theme;
-        let mut r = ui.panel(Game::middle(ui, 336.0));
+        let mut r = ui.panel(Game::middle(ui, 292.0));
         let p = &w.palaces[seat];
         let site = seat.site();
         let mut head = r.take_top(34.0);
@@ -1424,6 +1470,7 @@ impl Game {
             let state = match act {
                 Act::Give(o) if c.gave(&o) => State::On,
                 Act::Give(o) if w.legal(c.me, &o).is_err() => State::Off,
+                Act::Compose(_) if !c.standing() => State::Off,
                 Act::Compose(_) => State::On,
                 _ => State::Plain,
             };
@@ -1593,10 +1640,10 @@ impl Game {
             5 => "Fired clay is paid before anything else, and it is what the diggers will find. But you cannot take it back. Ask for the kiln on a tablet you mean to keep.".into(),
             _ => "One thing more: \u{201c}Ask\u{201d} in your lands before they are angry, not after. The good years last about forty. Save whom you can, and leave something to be found.".into(),
         };
-        let wide = (ui.width() - 330.0 - 382.0 - 60.0).min(620.0);
-        let x = (330.0 + ui.width() - 382.0 - wide) * 0.5;
+        let wide = (ui.width() - 330.0 - 352.0 - 60.0).min(620.0);
+        let x = (330.0 + ui.width() - 352.0 - wide) * 0.5;
         let lines = ui.paint.wrap(&text, 18.0, Face::Serif, wide - 48.0).len() as f32;
-        let mut r = ui.panel(Rect::new(x, 82.0, wide, 78.0 + 24.0 * lines));
+        let mut r = ui.panel(Rect::new(x, 82.0, wide, 66.0 + 24.0 * lines));
         ui.text(Rect::new(r.x, r.y, r.w, 24.0 * lines + 6.0), &text);
         let mut foot = r.take_bottom(30.0);
         let size = std::mem::replace(&mut ui.theme.size, 15.0);
