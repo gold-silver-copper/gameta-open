@@ -145,6 +145,8 @@ pub struct Name {
     pub halo: Color,
     /// Of two names that would touch, the higher is written.
     pub rank: f32,
+    /// From its place to its middle, units right and down.
+    pub offset: [f32; 2],
 }
 
 impl Name {
@@ -158,7 +160,14 @@ impl Name {
             colour,
             halo: rgba(0, 0.0),
             rank: size,
+            offset: [0.0; 2],
         }
+    }
+
+    /// The same under a mark `r` units round the place.
+    pub fn under(mut self, r: f32) -> Name {
+        self.offset = [0.0, r + self.size * 0.62];
+        self
     }
 }
 
@@ -507,6 +516,7 @@ impl<A: Clone> Ui<A> {
             let Some([x, y]) = self.at(n.at.0, n.at.1) else {
                 continue;
             };
+            let (x, y) = (x + n.offset[0], y + n.offset[1]);
             let w = self.paint.width(&n.text, n.size, n.face);
             let h = self.paint.line_height(n.size);
             let r = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
