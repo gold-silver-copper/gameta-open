@@ -1,0 +1,7 @@
+frames 40
+shot 1-title
+cursor #Begin
+mouse tap left
+frames 60
+shot 2-desk
+status

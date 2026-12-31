@@ -27,6 +27,7 @@ pub trait Demo: Sized + Send + 'static {
         flare_rays: [40.0, 7.0, 0.6],
         water: false,
         flash_lifts: false,
+        vignette: 0.45,
     };
     /// The soundtrack; it also sets the demo's length.
     const SCORE: &'static dyn Score;

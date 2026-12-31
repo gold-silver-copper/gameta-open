@@ -76,6 +76,7 @@ jobs:
               "cathedra-1",
               "cathedra-2",
               "games-b",
+              "strategy",
               "demos-skywatch",
               "apps",
               "apps-vau",
@@ -150,6 +151,8 @@ jobs:
                       saw_lock = True
                   elif f.startswith((".github/workflows/", ".config/")):
                       picked.update(["engine", "gunfight-sim", "gunfight-app", "apps-vau", "compose", "universe"])
+                  elif f.startswith("engine/board/"):
+                      picked.update(["engine", "strategy"])
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
@@ -172,6 +175,8 @@ jobs:
                       picked.update(["cathedra-1", "cathedra-2"])
                   elif f.startswith(("games/antarctica/", "games/fjell/")):
                       picked.add("games-a")
+                  elif f.startswith(("games/front/", "games/lag/", "games/collapse/")):
+                      picked.add("strategy")
                   elif f.startswith("games/"):
                       picked.add("games-b")
                   elif f.startswith(("demos/", "apps/skywatch/", "apps/skyfeeds/")):
@@ -300,7 +305,7 @@ jobs:
           case "${{ matrix.shard }}" in
             engine)
               cargo nextest run \
-                -p seed -p stage -p surf -p ui -p view -p window -p work -p gpu -p tui
+                -p seed -p stage -p surf -p ui -p view -p window -p work -p gpu -p tui -p board
               ;;
             audio)
               cargo nextest run \
@@ -346,6 +351,9 @@ jobs:
               cargo nextest run \
                 -p wgsl2rs -p world_cpu -p world_gen \
                 -p wingwild -p fractal-surf
+              ;;
+            strategy)
+              cargo nextest run -p front -p lag -p collapse
               ;;
             demos-skywatch)
               cargo nextest run --lib \
