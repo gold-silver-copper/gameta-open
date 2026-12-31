@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Command mode: test, clippy, check, release-build, or run (a binary, in release; what it writes is kept as an artifact)"
+        description: "Command mode: test, clippy, check, release-build (its binaries are kept as an artifact), or run (a binary, in release; what it writes is kept as an artifact)"
         required: true
         default: "test"
         type: choice
@@ -30,6 +30,14 @@ on:
         description: "mode=run: its arguments, space-separated; it runs in an empty directory 'out', so a bare file name lands in the artifact (e.g. 'prelude.wav --report')"
         required: false
         default: ""
+      runner:
+        description: "The machine it runs on; the arm one is for a binary to play on an arm64 desktop"
+        required: false
+        default: "ubuntu-latest"
+        type: choice
+        options:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
       partition:
         description: "mode=test: run only this part of the tests, e.g. 'count:1/4' (the four together run each once)"
         required: false
@@ -55,8 +63,8 @@ env:
 jobs:
   run:
     name: Remote ${{ inputs.mode }} (${{ inputs.packages }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -79,7 +87,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           prefix-key: v3-remote-${{ inputs.mode }}
-          shared-key: remote-${{ inputs.mode }}
+          shared-key: remote-${{ inputs.mode }}-${{ inputs.runner }}
           cache-on-failure: true
 
       - name: Run remote ${{ inputs.mode }}
@@ -125,6 +133,9 @@ jobs:
               ;;
             release-build)
               cargo build --locked --release "${pkg_args[@]}"
+              mkdir -p out
+              find target/release -maxdepth 1 -type f -executable -exec cp {} out/ \;
+              ls -l out
               ;;
             run)
               if [ -z "$BIN" ]; then
@@ -159,7 +170,7 @@ jobs:
           esac
 
       - name: Keep what it wrote
-        if: inputs.mode == 'run'
+        if: inputs.mode == 'run' || inputs.mode == 'release-build'
         uses: actions/upload-artifact@v4
         with:
           name: run-out
