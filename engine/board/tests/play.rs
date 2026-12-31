@@ -252,23 +252,19 @@ fn the_camera_keeps_within_its_bounds() {
     }
 }
 
-/// With a GPU: a picture of every layer that is neither blank nor all one
-/// colour. (Without one it says so and passes.)
-#[test]
-fn a_picture_shows_the_map() {
-    let options = gpu::Options::default();
-    let Ok(g) = gpu::Gpu::headless(&options) else {
+/// The bytes of a picture (RGBA) of `game` after `frames`, or `None` with no
+/// GPU.
+fn picture<B: Board>(setup: Setup, game: B, frames: u32, name: &str) -> Option<Vec<[u8; 4]>> {
+    let Ok(g) = gpu::Gpu::headless(&gpu::Options::default()) else {
         println!("no GPU: no picture");
-        return;
+        return None;
     };
     println!("drawn by {}", g.adapter.name);
-    let dir = std::env::temp_dir().join(format!("board-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let make = || Ok(Log::default());
+    let dir = std::env::temp_dir().join(format!("board-{name}-{}", std::process::id()));
     let size = "480x360".parse().unwrap();
-    let mut p = Play::new(setup(Projection::Globe), make, size, true).unwrap();
-    all(&mut p, &["frames 8"]);
+    let mut p = Play::new(setup, || Ok(game), size, true).unwrap();
     p.pictures_in(dir.to_str().unwrap()).unwrap();
+    p.say(&format!("frames {frames}")).unwrap();
     p.say("shot map").unwrap();
     let file = std::fs::File::open(dir.join("map.png")).unwrap();
     let mut r = png::Decoder::new(std::io::BufReader::new(file))
@@ -277,8 +273,18 @@ fn a_picture_shows_the_map() {
     let mut bytes = vec![0; r.output_buffer_size().unwrap()];
     r.next_frame(&mut bytes).unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
+    Some(bytes.as_chunks::<4>().0.to_vec())
+}
+
+/// With a GPU: a picture of every layer that is neither blank nor all one
+/// colour. (Without one it says so and passes.)
+#[test]
+fn a_picture_shows_the_map() {
+    let Some(pixels) = picture(setup(Projection::Globe), Log::default(), 8, "all") else {
+        return;
+    };
     let mut seen = std::collections::BTreeMap::new();
-    for px in bytes.as_chunks::<4>().0 {
+    for px in &pixels {
         *seen
             .entry([px[0] / 16, px[1] / 16, px[2] / 16])
             .or_insert(0) += 1;
@@ -286,4 +292,40 @@ fn a_picture_shows_the_map() {
     let most = seen.values().max().copied().unwrap_or(0);
     assert!(seen.len() > 20, "{} colours", seen.len());
     assert!(most < 480 * 360 * 2 / 3, "mostly one colour");
+}
+
+/// A red zone about (lat, lon) and nothing else.
+struct Zone(f64, f64);
+
+impl Board for Zone {
+    type Act = Act;
+    fn layers(&mut self, map: &mut Map<'_>) -> Result<(), String> {
+        map.areas("zone", 1);
+        Ok(())
+    }
+    fn event(&mut self, _: Event<Act>, _: &mut Cx<'_>) {}
+    fn frame(&mut self, cx: &mut Cx<'_>, _: f32) {
+        let red = shown(0xff0000, 1.0);
+        let zone = Area::circle(self.0, self.1, 2500.0, red, red);
+        cx.feed("zone", Feed::Areas(Arc::new(vec![zone])));
+    }
+    fn draw(&mut self, _: &mut Ui<Act>, _: &Now) {}
+}
+
+#[test]
+fn the_globe_hides_what_is_behind_it() {
+    let red = |lat: f64, lon: f64| {
+        let setup = Setup {
+            view: Side::new(Projection::Globe, 10.0, 20.0),
+            ..Setup::new("test", "Test")
+        };
+        let pixels = picture(setup, Zone(lat, lon), 3, "zone")?;
+        let red = |p: &&[u8; 4]| p[0] > 120 && p[1] < 60 && p[2] < 60;
+        Some(pixels.iter().filter(red).count())
+    };
+    let (Some(near), Some(far)) = (red(10.0, 20.0), red(-10.0, -160.0)) else {
+        return;
+    };
+    assert!(near > 3000, "{near} red pixels on the near side");
+    assert_eq!(far, 0, "red pixels through the globe");
 }
