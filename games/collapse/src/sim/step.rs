@@ -298,8 +298,8 @@ impl World {
         };
         let mut t = self.tablets.remove(at);
         t.end = Some((self.year, end));
+        self.tell(Event::Ended(t.from, t.to, end));
         if t.sealed() {
-            self.tell(Event::Ended(t.from, t.to, end));
             self.archive.push(t);
         }
     }

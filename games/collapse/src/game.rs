@@ -8,7 +8,7 @@ use crate::dig::Dig;
 use crate::evidence::company;
 use crate::sim::bots::{self, Bot};
 use crate::sim::{
-    Answer, Approach, Clay, Event as News, Good, Ledger, Load, Order, Pact, Rules, Seat, Seats,
+    Answer, Approach, Clay, End, Event as News, Good, Ledger, Load, Order, Pact, Rules, Seat, Seats,
     World,
 };
 use crate::sound::Sound;
@@ -234,6 +234,16 @@ impl Campaign {
         }
         self.draft = None;
         self.refresh();
+        for e in &news {
+            if let News::Ended(from, to, End::Unanswered) = e
+                && *from == self.me
+            {
+                self.notice = format!(
+                    "{} did not seal your tablet. Somebody offered better, or it needs less than your scribe thought.",
+                    to.name()
+                );
+            }
+        }
         news
     }
 
@@ -881,6 +891,9 @@ impl Game {
             Act::More(ours, by) => c.more(ours, by),
             Act::Send => {
                 c.send();
+                if c.draft.is_none() {
+                    c.court = None;
+                }
                 if let (Some(s), true) = (&self.sound, c.draft.is_none()) {
                     s.seal();
                 }

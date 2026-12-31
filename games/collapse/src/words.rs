@@ -92,7 +92,7 @@ pub fn event(e: &Event, me: Seat) -> String {
             let between = format!("between {} and {}", n(a), n(b));
             match end {
                 End::Kept => format!("a tablet {between} ran its years"),
-                End::Unanswered => format!("a tablet {between} was never sealed"),
+                End::Unanswered => format!("{} left the tablet from {} unsealed", n(b), n(a)),
                 End::Wiped(who) => format!("{} wiped a wet tablet {between}", n(who)),
                 End::Broken(who) => format!("{} broken the fired oath {between}", have(who)),
                 End::Fell(who) => format!("{} fall ended the tablet {between}", whose(who)),

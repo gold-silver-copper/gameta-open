@@ -291,20 +291,33 @@ fn chores(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<Order> {
     }
     let mut desk = w.desk(me).filter(|d| d.sealed()).count();
     let mut l = l.clone();
+    // The best offer is sealed first, and the rest are weighed again after it: whoever offers more
+    // is not beaten by whoever wrote sooner.
+    let mut offers: Vec<&super::Tablet> =
+        w.desk(me).filter(|d| !d.sealed() && d.to == me).collect();
+    while desk < super::DESK {
+        let liking = |d: &super::Tablet| {
+            let lean = w.leaning(&l, me, d.from, &d.pact, false);
+            match d.pact {
+                Pact::Brothers => lean + 0.5 * (t.brothers - 0.5) - 0.05,
+                Pact::Trade { .. } => lean * t.trade,
+            }
+        };
+        let best = offers.iter().enumerate().map(|(k, d)| (k, liking(d)));
+        let Some((k, _)) = best
+            .filter(|(_, v)| *v > 0.15)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+        else {
+            break;
+        };
+        let d = offers.remove(k);
+        orders.push(Order::Seal { tablet: d.id });
+        l.enter(d);
+        desk += 1;
+    }
     for d in w.desk(me) {
         let (other, writer) = (d.other(me), d.from == me);
-        let lean = w.leaning(&l, me, other, &d.pact, writer);
-        if !d.sealed() {
-            let liked = match d.pact {
-                Pact::Brothers => lean + 0.5 * (t.brothers - 0.5) > 0.2,
-                Pact::Trade { .. } => lean * t.trade > 0.15,
-            };
-            if !writer && liked && desk < super::DESK {
-                orders.push(Order::Seal { tablet: d.id });
-                l.enter(d);
-                desk += 1;
-            }
-        } else if !d.fired() {
+        if d.sealed() && !d.fired() {
             // An agreed wet tablet is already in the ledger; what counts is losing it.
             let keeps = -w.without(&l, me, d);
             let asked = *d.asked.side(!writer);

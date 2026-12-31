@@ -169,24 +169,23 @@ impl Game {
             } else {
                 format!("{} (ruins)", seat.name())
             };
-            let below = (k * 0.55 + 14.0) / ui.km(site.lat, site.lon, 111.0).max(0.1);
-            // Two of them are neighbours across a strait: their names stand apart.
-            let aside = if seat == Seat::Enkomi { 1.5 } else { 0.0 };
-            names.push(Name {
+            let name = Name {
                 face: if seat == me {
                     Face::SerifBold
                 } else {
                     Face::Serif
                 },
-                rank: p.people(),
+                // Your own is always written.
+                rank: if seat == me { 99.0 } else { p.people() },
                 halo: rgba(0xf0d8b4, 0.75),
                 ..Name::new(
-                    (site.lat - f64::from(below), site.lon - aside),
+                    (site.lat, site.lon),
                     words,
                     if seat == me { 21.0 } else { 18.0 },
                     rgb(INK),
                 )
-            });
+            };
+            names.push(name.under(k * 0.55));
         }
         if !title {
             self.roads(ui, now);
@@ -1157,7 +1156,6 @@ impl Game {
                 ink.with_alpha(0.9)
             };
             ui.write(s, &word, 13.5, Face::Italic, ink, Align::Centre);
-            ui.tip(slot, &words::pact(tablet, c.me));
         }
     }
 
@@ -1286,7 +1284,7 @@ impl Game {
                 ));
                 if t.pact != Pact::Brothers {
                     ways.push((
-                        "Change figures",
+                        "New figures",
                         Act::Change(id),
                         "New figures on wet clay (1 seal). They may wipe it if they dislike them."
                             .into(),
@@ -1297,7 +1295,7 @@ impl Game {
         }
         if t.sealed() {
             ways.push((
-                "Keep it back",
+                "Keep back",
                 Act::Give(Order::Withhold { tablet: id }),
                 "Send nothing this year. It is noticed.".into(),
             ));
@@ -1313,14 +1311,21 @@ impl Game {
             ));
         }
         ways.push(("Close", Act::Close, String::new()));
-        let wide = (foot.w - 8.0 * (ways.len() - 1) as f32) / ways.len() as f32;
+        // Each as wide as its words, and the rest shared out.
+        let words = |ui: &Screen, label: &str| ui.paint.width(label, 16.0, ui.theme.strong) + 18.0;
+        let all: f32 = ways.iter().map(|(label, ..)| words(ui, label)).sum();
+        let count = ways.len() as f32;
+        let more = ((foot.w - 8.0 * (count - 1.0) - all) / count).clamp(0.0, 40.0);
         clay_buttons(ui, |ui| {
             for (label, act, tip) in ways {
-                let b = foot.take_left(wide.min(150.0));
+                let wide = words(ui, label) + more;
+                let b = foot.take_left(wide);
                 foot.take_left(8.0);
                 let state = match act {
                     Act::Give(o) if c.gave(&o) => State::On,
                     Act::Give(o) if c.seen.legal(c.me, &o).is_err() => State::Off,
+                    // What the game turns on.
+                    Act::Give(Order::Fire { .. } | Order::Seal { .. }) => State::On,
                     _ => State::Plain,
                 };
                 ui.button(b, label, state, act);
