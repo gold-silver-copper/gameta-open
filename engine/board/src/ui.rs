@@ -741,7 +741,10 @@ mod tests {
         let names: Vec<Name> = (0..40)
             .map(|i| {
                 Name::new(
-                    (f64::from(i % 5) * 3.0, f64::from(i / 5) * 4.0),
+                    (
+                        f64::from(i % 5) * 12.0 - 24.0,
+                        f64::from(i / 5) * 12.0 - 40.0,
+                    ),
                     "Trebizond",
                     18.0,
                     ink,

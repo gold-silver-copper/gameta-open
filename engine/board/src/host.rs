@@ -929,12 +929,11 @@ pub fn run<B: Board>(
             play.say("frames 1")?;
             continue;
         }
-        if shot.is_none() || dir.is_some() {
-            if let Some(a) = play.say(line)?
-                && !line.starts_with("frames")
-            {
-                println!("{line} -> {a}");
-            }
+        if (shot.is_none() || dir.is_some())
+            && let Some(a) = play.say(line)?
+            && !line.starts_with("frames")
+        {
+            println!("{line} -> {a}");
         }
         if let (Some(name), true) = (shot, bench) {
             let times = play.say("frames 120")?.unwrap_or_default();

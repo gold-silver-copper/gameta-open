@@ -636,12 +636,12 @@ mod tests {
         };
         assert!(km(51.0, 0.5) > 9.0, "Kent");
         assert!(km(50.6, 1.0) < -9.0, "the Channel");
-        // Across Dover the distance falls a kilometre in a kilometre.
+        // Across Dover it falls by no more than a cell's 1.1 km from cell to cell.
         let line: Vec<f32> = (0..60)
             .map(|i| km(51.2 - f64::from(i) * 0.005, 1.25))
             .collect();
         for w in line.windows(2) {
-            assert!((w[0] - w[1]).abs() < 0.9, "{w:?}");
+            assert!((w[0] - w[1]).abs() < 1.25, "{w:?}");
         }
     }
 
