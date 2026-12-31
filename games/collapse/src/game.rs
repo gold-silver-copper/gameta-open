@@ -467,15 +467,18 @@ impl Campaign {
     /// The court the first lesson points at: who can best give what this one lacks.
     pub fn teacher(&self) -> Seat {
         let gain = |s: &Seat| {
-            let safe = self.seen.suggest_for(&self.books, self.me, *s, SAFE);
-            safe.map_or(0.0, |(_, v)| v)
+            let at = |margin| {
+                let found = self.seen.suggest_for(&self.books, self.me, *s, margin);
+                found.map_or(0.0, |(_, v)| v)
+            };
+            at(SAFE) + 0.001 * at(0.35)
         };
-
         let others = Seat::ALL.into_iter().filter(|s| *s != self.me);
         others
             .max_by(|a, b| gain(a).total_cmp(&gain(b)))
             .unwrap_or(Seat::Enkomi)
     }
+
     /// What the scribe would write: figures the other court will almost surely take, or, where
     /// there are none, any it might.
     pub fn offer(&self, to: Seat) -> Option<Pact> {

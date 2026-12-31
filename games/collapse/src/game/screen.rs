@@ -170,6 +170,8 @@ impl Game {
                 format!("{} (ruins)", seat.name())
             };
             let below = (k * 0.55 + 14.0) / ui.km(site.lat, site.lon, 111.0).max(0.1);
+            // Two of them are neighbours across a strait: their names stand apart.
+            let aside = if seat == Seat::Enkomi { 1.5 } else { 0.0 };
             names.push(Name {
                 face: if seat == me {
                     Face::SerifBold
@@ -179,7 +181,7 @@ impl Game {
                 rank: p.people(),
                 halo: rgba(0xf0d8b4, 0.75),
                 ..Name::new(
-                    (site.lat - f64::from(below), site.lon),
+                    (site.lat - f64::from(below), site.lon - aside),
                     words,
                     if seat == me { 21.0 } else { 18.0 },
                     rgb(INK),
@@ -498,7 +500,7 @@ impl Game {
         let (c, w) = (&self.c, &self.c.seen);
         let t = ui.theme;
         let h = ui.height();
-        let tall: f32 = if self.c.standing() { 588.0 } else { 330.0 };
+        let tall: f32 = if self.c.standing() { 552.0 } else { 330.0 };
         let mut r = ui.panel(Rect::new(12.0, 80.0, 318.0, tall.min(h - 90.0)));
         let p = &w.palaces[c.me];
         let mut head = r.take_top(30.0);

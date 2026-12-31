@@ -70,7 +70,9 @@ impl Ledger {
         if good == Good::Water {
             return plain(good);
         }
-        let need = self.needs[seat][good].max(0.8);
+        // Nobody has enough gold: a court goes on wanting finery long after it has what it uses.
+        let greed = if good == Good::Finery { 3.5 } else { 1.0 };
+        let need = self.needs[seat][good].max(0.8) * greed;
         let (income, stock) = (self.income[seat][good], self.stock[seat][good]);
         let ease = (income + more + 0.15 * stock) / need;
         plain(good) * (2.3 - 1.5 * ease).clamp(0.1, 2.5)
