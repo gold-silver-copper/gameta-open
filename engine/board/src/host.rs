@@ -854,6 +854,13 @@ impl<B: Board> Play<B> {
         self.script.game().game()
     }
 
+    /// Saves the pictures of `shot NAME` in `dir`, made if missing.
+    pub fn pictures_in(&mut self, dir: &str) -> Result<(), String> {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
+        dir.clone_into(&mut self.dir);
+        Ok(())
+    }
+
     /// Runs a line of a tour ([`Setup::tour`]): its answer, `None` for a
     /// comment. An answer of `err` is an error here.
     pub fn say(&mut self, line: &str) -> Result<Option<String>, String> {
@@ -914,8 +921,7 @@ pub fn run<B: Board>(
     play.say("frames 1")?;
     println!("first frame after {} ms", begun.elapsed().as_millis());
     if let Some(d) = dir {
-        std::fs::create_dir_all(d).map_err(|e| format!("{d}: {e}"))?;
-        d.clone_into(&mut play.dir);
+        play.pictures_in(d)?;
     }
     for line in tour.lines().map(str::trim) {
         let shot = line.strip_prefix("shot ");
