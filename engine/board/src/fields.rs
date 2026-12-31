@@ -432,6 +432,7 @@ fn leader(v: vec4<f32>) -> vec3<f32> {
     var c: vec3<f32>;
     var a: f32;
     var off: f32;
+    var ends = 1.0;
     if (L.how.x > 0.5) {
         let l = leader(v);
         let i = i32(l.x);
@@ -447,8 +448,8 @@ fn leader(v: vec4<f32>) -> vec3<f32> {
         }
         let slope = length(vec2<f32>((e[i] - e[j] - w[i] + w[j]) / across, (u[i] - u[j] - s[i] + s[j]) / down));
         off = l.z / max(slope, 1e-9) / kpp;
-        // A line only between two that are there.
-        off = select(1e6, off, second > L.how.z * 0.05);
+        // The line dies away where the weaker of the two does.
+        ends = smoothstep(L.how.z * 0.03, L.how.z * 0.14, second);
     } else {
         let t = sat((v.x - L.ramp.x) / max(L.ramp.y - L.ramp.x, 1e-9));
         let col = textureSampleLevel(ramp, shore_s, vec2<f32>(t * 0.996 + 0.002, 0.5), 0.0);
@@ -468,7 +469,7 @@ fn leader(v: vec4<f32>) -> vec3<f32> {
     }
     let cut = mix(1.0, land(g, kpp), L.px.z) * L.px.w;
     let under = vec4<f32>(c * a, a);
-    let lit = max(line, glow);
+    let lit = max(line, glow) * ends;
     let mixed = vec4<f32>(L.line.rgb * lit, lit) + under * (1.0 - lit);
     return mixed * cut;
 }
