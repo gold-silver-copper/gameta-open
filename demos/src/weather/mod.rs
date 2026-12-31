@@ -123,6 +123,7 @@ impl Demo for Weather {
         flare_rays: [40.0, 7.0, 0.6],
         water: false,
         flash_lifts: true,
+        vignette: 0.45,
     };
     type Scene = gfx::Gfx;
     type Explore = timeline::Explore;
