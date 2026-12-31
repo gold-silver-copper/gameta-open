@@ -1,7 +1,7 @@
 //! What is measured about the game, headless: E1 to E4 and E6 of the brief.
 //! Tuned on seeds below 1000; the printed report plays seeds from 1000 up.
 
-use super::atlas::{By, Power, atlas};
+use super::atlas::{By, Power};
 use super::bots::Style;
 use super::desk::Desk;
 use super::game::Game;
@@ -299,26 +299,6 @@ fn dominated(r: &Reading) -> bool {
     r.best.iter().any(|b| *b as f64 / live > 0.85)
 }
 
-/// TUNING: only the matrix and the mixed tables.
-pub fn quick(first: u64, games: usize) -> String {
-    let mut out = String::new();
-    matrix("E2", first, games, Rules::default(), &mut out);
-    differences(first, games * 4, &mut out);
-    prophets(first, games * 6, &mut out);
-    let seeds: Vec<u64> = (0..games as u64 / 2).map(|i| first + i).collect();
-    let v: Vec<Probe> = many(&seeds, |s| words(*s, Rules::default()))
-        .into_iter()
-        .flatten()
-        .collect();
-    pages(
-        "words",
-        &["Stand", "Seen", "Told", "Give way"],
-        &read(&v),
-        &mut out,
-    );
-    out
-}
-
 /// The whole report. `games` is the number for each pair of styles.
 pub fn report(first: u64, games: usize) -> String {
     let mut out = String::new();
@@ -589,7 +569,6 @@ fn differences(first: u64, games: usize, out: &mut String) {
             .collect();
         let _ = writeln!(out, "        first by power: {}", by.join(", "));
     }
-    let _ = atlas();
 }
 
 /// How well the leader on a day foretells the winner.

@@ -4,7 +4,7 @@
 use super::atlas::{Fleet, Kind, Place, Power, atlas};
 use super::desk::{Case, Desk, Found, Reach, Source};
 use super::orders::{Channel, Mark, Order, Page, Story};
-use super::rules::{DAY, IN_TIME, MAX_STRENGTH, Resolve, SEASON, knob, odds, price, value, year};
+use super::rules::{DAY, IN_TIME, MAX_STRENGTH, Resolve, SEASON, odds, price, value, year};
 use super::world::WIRELESS_YEAR;
 use seed::Rng;
 use serde::{Deserialize, Serialize};
@@ -65,32 +65,57 @@ impl Style {
     }
 
     fn nature(self) -> Nature {
-        let k = |n: &str, or: i32| knob(&format!("{}.{n}", self.name()), or);
-        let base = match self {
-            Style::Mahan => (14, -2, 40, 30, 1),
-            Style::Wire => (10, 0, 14, 50, 3),
-            Style::Fox => (6, 2, 40, 100, 6),
-            Style::Nelson => (10, 1, 200, 0, 1),
-            Style::Sceptic => (10, 0, 40, 30, 5),
-            _ => (10, 0, 40, 50, 3),
+        let even = Nature {
+            margin: 10,
+            spread: 0,
+            early: 40,
+            sail_with: Resolve::UnlessTold,
+            decide: true,
+            lies: 50,
+            turns: false,
+            keep: 3,
         };
-        Nature {
-            margin: k("margin", base.0),
-            spread: k("spread", base.1),
-            early: k("early", base.2),
-            lies: k("lies", base.3),
-            keep: k("keep", base.4),
-            quiet: false,
-            turns: k(
-                "turns",
-                i32::from(matches!(self, Style::Wire | Style::Sceptic | Style::Fox)),
-            ) != 0,
-            sail_with: if self == Style::Nelson {
-                Resolve::UnlessSeen
-            } else {
-                Resolve::UnlessTold
+        match self {
+            Style::Mahan => Nature {
+                margin: 14,
+                spread: -2,
+                lies: 30,
+                keep: 1,
+                ..even
             },
-            decide: self != Style::Nelson,
+            Style::Wire => Nature {
+                spread: 1,
+                early: 200,
+                turns: true,
+                keep: 1,
+                ..even
+            },
+            Style::Fox => Nature {
+                margin: 6,
+                spread: 2,
+                early: 200,
+                lies: 100,
+                turns: true,
+                keep: 6,
+                ..even
+            },
+            Style::Nelson => Nature {
+                spread: 1,
+                early: 200,
+                sail_with: Resolve::UnlessSeen,
+                decide: false,
+                lies: 0,
+                keep: 1,
+                ..even
+            },
+            Style::Sceptic => Nature {
+                early: 200,
+                lies: 30,
+                turns: true,
+                keep: 2,
+                ..even
+            },
+            _ => even,
         }
     }
 }
@@ -102,7 +127,6 @@ struct Nature {
     spread: i32,
     /// Days of slack before a deadline at which it is willing to sail.
     early: i32,
-    quiet: bool,
     sail_with: Resolve,
     /// Whether the capital sends a last word before the day.
     decide: bool,
@@ -182,7 +206,7 @@ impl Bot {
             }
         };
         if self.style == Style::Wire {
-            for wire in ears(desk).into_iter().take(knob("ears", 1) as usize) {
+            for wire in ears(desk).into_iter().take(1) {
                 buy(price::LISTEN, Order::BuyListening { wire });
             }
             if year(desk.season) >= WIRELESS_YEAR
@@ -202,7 +226,7 @@ impl Bot {
             fleets.reverse();
         }
         for f in fleets.iter().filter(|f| f.strength < MAX_STRENGTH - 1) {
-            if !buy(knob("ship", price::SHIP) + keep, Order::BuyShip(f.fleet)) {
+            if !buy(price::SHIP + keep, Order::BuyShip(f.fleet)) {
                 break;
             }
         }
@@ -287,7 +311,7 @@ impl Bot {
                 if place == here {
                     continue;
                 }
-                let Some(plan) = desk.plan(f.fleet, place, n.quiet, false) else {
+                let Some(plan) = desk.plan(f.fleet, place, false, false) else {
                     continue;
                 };
                 let arrives = plan.last().map_or(u32::MAX, |s| s.arrives);
@@ -331,7 +355,7 @@ impl Bot {
                 out.push(Order::Sail {
                     fleet: f.fleet,
                     to: place,
-                    quiet: n.quiet,
+                    quiet: false,
                     page: Page {
                         resolve: n.sail_with,
                         fallback,
@@ -479,7 +503,8 @@ fn doubt(desk: &Desk, out: &mut Vec<Order>) {
 
 /// Fall on a rival's station that looks asleep, when somebody strong is free.
 fn raid(desk: &Desk, out: &mut Vec<Order>) {
-    if desk.fleets.iter().any(|f| f.last_page().descend)
+    if desk.season == 0
+        || desk.fleets.iter().any(|f| f.last_page().descend)
         || desk.left() < 20 * DAY
         || desk.fleets.iter().filter(|f| f.strength > 0).count() < 2
     {
@@ -520,10 +545,7 @@ fn raid(desk: &Desk, out: &mut Vec<Order>) {
                     Some(atlas().squadron(t.fleet).owner) == owner
                         && matches!(t.reach, Reach::There | Reach::Coming)
                 });
-            if !guarded
-                && at < desk.now + knob("reach", 25) as u32 * DAY
-                && best.is_none_or(|b| at < b.0)
-            {
+            if !guarded && at < desk.now + 25 * DAY && best.is_none_or(|b| at < b.0) {
                 best = Some((at, f.fleet, p));
             }
         }
