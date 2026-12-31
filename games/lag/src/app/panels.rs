@@ -174,7 +174,7 @@ fn strength(ui: &mut Ui<Act>, r: Rect, there: i32, coming: i32, could: i32, c: C
                     ui.paint.rect(b, 1.0, c.with_alpha(0.38));
                     ui.paint.frame(b, 1.0, 1.0, c);
                 }
-                _ => ui.paint.frame(b, 1.0, 1.0, c.with_alpha(0.5)),
+                _ => ui.paint.frame(b, 1.0, 1.0, c.with_alpha(0.28)),
             }
             x += each;
         }
@@ -245,25 +245,34 @@ fn card(app: &App, d: &Desk, ui: &mut Ui<Act>, case: &Case, mut r: Rect) {
     let ours = d.ours(place, case.deadline);
     for p in Power::ALL {
         let mut row = r.take_top(17.0);
-        let name = row.take_left(62.0);
+        let name = row.take_left(68.0);
         small(ui, name, p.name(), if p == d.me { t.text } else { t.dim });
         let (a, b, c) = if p == d.me {
             (here, ours - here, 0)
         } else {
             (w[p].there, w[p].coming, w[p].could)
         };
-        let honour = if p != d.me && d.interest(case, p) >= 3 {
-            "!"
-        } else {
-            ""
-        };
-        let mark = row.take_right(12.0);
+        // Whose honour is touched will not leave quietly.
+        if d.interest(case, p) >= 3 {
+            let x = name.x + ui.paint.width(p.name(), 14.0, Face::Serif) + 3.0;
+            ui.write(
+                Rect::new(x, name.y, 8.0, name.h),
+                "!",
+                15.0,
+                Face::SerifBold,
+                rgb(0xff8a5c),
+                Align::Left,
+            );
+        }
+        let about = if p == d.me { ours * 10 } else { w[p].expected };
+        let count = row.take_right(26.0);
+        let c2 = if p == d.me { t.text } else { t.dim };
         ui.write(
-            mark,
-            honour,
+            count,
+            &format!("{}", (about + 5) / 10),
             15.0,
             Face::SerifBold,
-            rgb(0xff8a5c),
+            c2,
             Align::Right,
         );
         strength(ui, row, a, b, c, bright(p));
@@ -316,7 +325,7 @@ fn left(app: &App, d: &Desk, ui: &mut Ui<Act>) {
         small(
             ui,
             key,
-            "solid: there   shaded: coming   outline: could",
+            "solid there, shaded coming, outline could; ! honour",
             t.dim,
         );
     }
@@ -919,7 +928,7 @@ fn bottom(app: &App, d: &Desk, ui: &mut Ui<Act>) {
     let h = match pick {
         Pick::Own(_) => 270.0,
         Pick::Rival(_) => 190.0,
-        Pick::Quarrel(_) => 212.0,
+        Pick::Quarrel(_) => 236.0,
         Pick::Port(_) | Pick::Wire(_) => 150.0,
     };
     let mut r = ui.panel(Rect::new(x, ui.height() - h - 10.0, w, h));
@@ -1238,7 +1247,7 @@ fn quarrel(d: &Desk, ui: &mut Ui<Act>, q: u8, r: &mut Rect) {
         ui,
         r,
         &format!(
-            "Settled on {}. Fewer than {} cannot impose on {locals}.",
+            "Settled on {}. It takes {} to impose on {locals}.",
             words::date(c.deadline),
             words::ships(local)
         ),
@@ -1261,6 +1270,36 @@ fn quarrel(d: &Desk, ui: &mut Ui<Act>, q: u8, r: &mut Rect) {
         ),
     };
     prose(ui, r, &text, 15.5, t.accent);
+    // The nearest dangers by name.
+    let i = crate::sim::atlas::By::from_fn(|p| d.interest(c, p));
+    let mut near = d.threats(Desk::case_place(c), c.deadline, i);
+    near.retain(|x| x.chance > 5 && c.outcome.is_none());
+    near.sort_by_key(|x| std::cmp::Reverse((x.strength * x.chance, x.fleet)));
+    for x in near.iter().take(3) {
+        let s = atlas().squadron(x.fleet);
+        let line = format!(
+            "{} {}, {}: {} ({}%).",
+            s.owner.adjective(),
+            s.name,
+            words::ships(x.strength),
+            words::reach(x.reach),
+            x.chance
+        );
+        let row = r.take_top(18.0);
+        ui.paint.rect(
+            Rect::new(row.x, row.y + 4.0, 5.0, 11.0),
+            1.0,
+            bright(s.owner),
+        );
+        let act = Act::Pick(Pick::Rival(x.fleet));
+        let over = ui.press(row, act);
+        small(
+            ui,
+            Rect::new(row.x + 11.0, row.y, row.w - 11.0, row.h),
+            &line,
+            if over { t.accent } else { t.text },
+        );
+    }
 }
 
 fn port(d: &Desk, ui: &mut Ui<Act>, p: Place, r: &mut Rect) {
@@ -1454,7 +1493,7 @@ fn notices(app: &App, ui: &mut Ui<Act>) {
     b.take_right(8.0);
     if let Some(p) = n.pick {
         let look = b.take_right(120.0);
-        ui.button(look, "Look at it", State::Plain, Act::Pick(p));
+        ui.button(look, "Look at it", State::Plain, Act::Look(p));
     }
     b.take_right(8.0);
     let go = b.take_right(110.0);
@@ -1485,7 +1524,7 @@ pub fn title(app: &App, ui: &mut Ui<Act>) {
         rgb(0xf6e2b0),
         Align::Centre,
     );
-    let foot = r.take_bottom(256.0);
+    let foot = r.take_bottom(212.0);
     let mut p = ui.panel(foot);
     let words = match app.me {
         Power::Britain => {

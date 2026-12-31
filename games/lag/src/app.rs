@@ -104,6 +104,8 @@ pub enum Act {
     Speed(usize),
     Tab(Tab),
     Pick(Pick),
+    /// Close the notice and see what it is about.
+    Look(Pick),
     Drop,
     // An order being written.
     To(Place),
@@ -219,6 +221,8 @@ pub struct App {
     pub flashes: Vec<(Place, f64)>,
     pub sound: Option<Sound>,
     pub muted: bool,
+    /// A place to glide to, if the papers cover it.
+    bring: Option<(f64, f64)>,
 }
 
 impl App {
@@ -253,6 +257,7 @@ impl App {
             flashes: Vec::new(),
             sound: (!window::scripted()).then(|| Sound::new(seed)),
             muted: false,
+            bring: None,
         }
     }
 
@@ -639,13 +644,13 @@ impl App {
             Act::Begin => {
                 self.begin();
                 cx.project(Projection::EqualEarth);
-                cx.fly(12.0, 62.0, 0.75);
+                cx.fly(8.0, 66.0, 0.3);
             }
             Act::Continue => {
                 self.load();
                 if self.game.is_some() {
                     cx.project(Projection::EqualEarth);
-                    cx.fly(12.0, 62.0, 0.75);
+                    cx.fly(8.0, 66.0, 0.3);
                 }
             }
             Act::Title => {
@@ -689,6 +694,21 @@ impl App {
                     self.choose(p);
                 }
                 self.cue(Cue::Key);
+            }
+            Act::Look(p) => {
+                self.notices.pop_front();
+                self.choose(p);
+                let at = match p {
+                    Pick::Quarrel(q) => atlas().quarrels.get(usize::from(q)).map(|q| q.place),
+                    Pick::Own(f) => self
+                        .desk()
+                        .and_then(|d| d.own(f))
+                        .map(crate::sim::desk::OwnFleet::bound),
+                    Pick::Rival(f) => self.desk().and_then(|d| d.belief(f)).map(|b| b.at),
+                    Pick::Port(p) => Some(p),
+                    Pick::Wire(_) => None,
+                };
+                self.bring = at.map(lanes::spot);
             }
             Act::Drop => {
                 self.pick = None;
@@ -994,6 +1014,17 @@ impl Board for App {
         self.time = cx.time;
         if self.note.as_ref().is_some_and(|n| n.1 < self.time) {
             self.note = None;
+        }
+        if let Some((lat, lon)) = self.bring.take() {
+            let px = cx.view.screen(cx.size, lat, lon, 0.0);
+            let [w, h] = cx.size.map(|v| v as f32);
+            let open = |[x, y]: [f32; 2]| {
+                (0.26..0.72).contains(&(x / w)) && (0.12..0.62).contains(&(y / h))
+            };
+            if !px.is_some_and(open) {
+                let zoom = cx.view.target().zoom;
+                cx.fly(lat - 6.0, lon + 4.0, zoom);
+            }
         }
         let mood = self.mood();
         if let Some(s) = &mut self.sound {
