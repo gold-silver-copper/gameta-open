@@ -221,7 +221,7 @@ fn cells<'a>(sim: &'a Sim, path: &'a [u16]) -> impl Iterator<Item = (f32, f32)> 
 
 fn op_arrow(sim: &Sim, ui: &mut Ui<Act>, op: &Op, time: f64, mine: bool) {
     let line = smooth(ui, cells(sim, &op.path));
-    let half = ui.km(50.0, 10.0, f64::from(op.width) as f32 * 13.0);
+    let half = ui.km(50.0, 10.0, f64::from(op.width) * 13.0);
     let (alpha, filled) = match op.phase {
         Phase::Gathering => {
             let there: f32 = op
@@ -327,7 +327,7 @@ fn draft_arrow(sim: &Sim, ui: &mut Ui<Act>, d: &Draft, time: f64) {
             ui.paint.disc(p, 1.5 + 2.2 * sim.mass.at(i).min(3.0), rgba(0xffe2a0, 0.45));
         }
     }
-    let half = ui.km(50.0, 10.0, f32::from(d.width) * 13.0);
+    let half = ui.km(50.0, 10.0, f64::from(d.width) * 13.0);
     let filled = (plan.spare / plan.need).min(1.0);
     arrow(ui, &line, &Brush { colour: rgb(0xffc45e), alpha: 0.9, half, filled }, time);
 }
