@@ -15,6 +15,7 @@ mod tests;
 mod value;
 
 pub use keys::{Good, Goods, Region, Regions, Seat, Seats, Site};
+pub use remains::Score;
 pub use rules::Rules;
 pub use step::{Clash, clash};
 pub use value::Ledger;

@@ -345,13 +345,12 @@ impl World {
             if !self.palaces[seat].standing() || sick[seat] {
                 continue;
             }
-            let carriers = self
-                .desk(seat)
-                .filter(|t| t.sealed() && sick[t.other(seat)] && !self.palaces[t.other(seat)].shut);
-            let open = if self.palaces[seat].shut {
+            let shut = |s: Seat| self.palaces[s].shut;
+            let carries = |t: &&Tablet| t.sealed() && sick[t.other(seat)] && !shut(t.other(seat));
+            let open = if shut(seat) {
                 0
             } else {
-                carriers.count()
+                self.desk(seat).filter(carries).count()
             };
             let clean = (0..open).fold(1.0, |k, _| k * (1.0 - self.rules.plague_spread));
             if starts < self.rules.plague * 0.5 || catches > clean {
