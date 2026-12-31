@@ -100,8 +100,8 @@ fn a_war_left_alone_comes_to_its_ending_and_its_moments() {
     let mut play = play();
     press(&mut play, "Go to war");
     press(&mut play, "rush");
-    for _ in 0..12 {
-        play.say("frames 2000").unwrap();
+    for _ in 0..80 {
+        play.say("frames 400").unwrap();
         if play.game().screen == Screen::End {
             break;
         }

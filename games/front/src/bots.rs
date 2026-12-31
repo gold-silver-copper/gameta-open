@@ -216,7 +216,7 @@ fn way_home(sim: &Sim, p: u8, from: usize, to: usize) -> Stroke {
 /// What `q` would most likely do to `p` next: the staff officer who plays the
 /// enemy draws this.
 pub fn counterblow(sim: &Sim, q: u8, p: u8) -> Option<Order> {
-    ideas(sim, q, 5, 12.0, false)
+    ideas(sim, q, 3, 12.0, false)
         .into_iter()
         .filter(|i| i.target == p)
         .max_by(|a, b| (a.odds.min(3.0) * a.points / (4.0 + a.depth)).total_cmp(&(b.odds.min(3.0) * b.points / (4.0 + b.depth))))
@@ -316,7 +316,7 @@ impl Bot {
         match self.style {
             Style::Random => {
                 if running < 2 && self.rng.chance(0.3) {
-                    let width = 2 + self.rng.below(8) as u8;
+                    let width = 2 + self.rng.below(5) as u8;
                     let all = ideas(sim, p, width, 14.0, wars == 0);
                     if let Some(i) = self.rng.pick(&all) {
                         out.push(i.order());
@@ -325,12 +325,12 @@ impl Bot {
             }
             Style::Hammer => {
                 if running < 2 && own.shells > 25.0 && cold < 0.8 {
-                    self.best(ideas(sim, p, 7, 11.0, fresh), 1, 1.0, &|i| i.points * i.odds.min(2.5) / (5.0 + i.depth), out);
+                    self.best(ideas(sim, p, 5, 10.0, fresh), 1, 1.2, &|i| i.points * i.odds.min(2.5) / (5.0 + i.depth), out);
                 }
             }
             Style::Spear => {
                 if running == 0 && own.fuel > 8.0 && cold + mud < 0.9 {
-                    let all = ideas(sim, p, 3, 16.0, fresh);
+                    let all = ideas(sim, p, 2, 16.0, fresh);
                     let score = |i: &Idea| (2.0 + i.points) * i.odds.min(4.0) * (1.1 - i.rough);
                     self.best(all, 2, 1.15, &score, out);
                 }
@@ -340,14 +340,14 @@ impl Bot {
                     sim.ops.iter().any(|o| o.power == q && matches!(o.phase, Phase::Done { .. })) || sim.power(q).is_some_and(|w| w.tired > 45.0)
                 };
                 if running == 0 {
-                    let all: Vec<Idea> = ideas(sim, p, 5, 8.0, false).into_iter().filter(|i| spent(i.target)).collect();
+                    let all: Vec<Idea> = ideas(sim, p, 3, 8.0, false).into_iter().filter(|i| spent(i.target)).collect();
                     self.best(all, 1, 1.6, &|i| i.points * i.odds.min(3.0) / (3.0 + i.depth), out);
                 }
             }
             Style::Jackal => {
                 if running < 2 {
                     let busy = |q: u8| 1.0 + 0.6 * (sim.enemies(q).filter(|r| *r != p).count() as f32);
-                    let all = ideas(sim, p, 4, 10.0, fresh);
+                    let all = ideas(sim, p, 3, 10.0, fresh);
                     self.best(all, 1, 1.4, &|i| busy(i.target) * (1.0 + i.points) * i.odds.min(4.0) / (3.0 + i.depth), out);
                 }
             }
@@ -371,7 +371,7 @@ impl Bot {
     /// Runs its ideas forward in forks of the war as it believes it to be.
     fn rehearse(&mut self, sim: &Sim, p: u8, fresh: bool, out: &mut Vec<Order>) {
         let mut all = Vec::new();
-        for (width, reach) in [(3, 13.0), (6, 11.0)] {
+        for (width, reach) in [(2, 13.0), (4, 11.0)] {
             let mut some = ideas(sim, p, width, reach, fresh);
             some.retain(|i| i.odds > 0.8 && i.manned > 0.4);
             some.sort_by(|a, b| {

@@ -23,6 +23,7 @@ fn main() -> Result<(), String> {
         from: 1000,
         seeds: 24,
         only: None,
+        cases: 7,
     };
     let (mut proof, mut told, mut rest) = (false, None, Vec::new());
     let mut args = std::mem::take(&mut launch.args).into_iter();
@@ -34,6 +35,7 @@ fn main() -> Result<(), String> {
             "--from" => ask.from = number(next()?)?,
             "--seeds" => ask.seeds = number(next()?)?,
             "--only" => ask.only = Some(next()?),
+            "--cases" => ask.cases = number(next()?)? as usize,
             "--rule" => ask.rules = ask.rules.with(&next()?)?,
             "--story" => told = Some(number(next()?)?),
             _ => rest.push(arg),

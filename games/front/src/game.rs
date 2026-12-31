@@ -225,7 +225,7 @@ impl Front {
             lesson: None,
             hint: None,
             moved: false,
-            width: 5,
+            width: 3,
             film: Reel::default(),
             sound: (!window::scripted()).then(|| Sound::new(seed)),
             muted: false,
@@ -702,17 +702,14 @@ impl Front {
         };
         if done {
             self.lesson = Some(step + 1).filter(|l| *l < LESSONS);
-            if self.lesson == Some(1) {
-                self.tool = Tool::Attack;
-            }
         }
         // A stroke worth drawing, shown to be traced.
         if self.lesson == Some(1) && self.hint.is_none() {
-            self.hint = ideas(&self.sim, self.me, 5, 9.0, false)
+            self.tool = Tool::Attack;
+            self.hint = ideas(&self.sim, self.me, 3, 9.0, false)
                 .into_iter()
-                .filter(|i| i.manned > 0.5)
                 .max_by(|a, b| {
-                    let s = |i: &crate::bots::Idea| i.points * i.odds.min(3.0) / (4.0 + i.depth);
+                    let s = |i: &crate::bots::Idea| i.points * i.odds.min(3.0) * i.manned.min(1.0) / (4.0 + i.depth);
                     s(a).total_cmp(&s(b))
                 })
                 .map(|i| i.stroke);

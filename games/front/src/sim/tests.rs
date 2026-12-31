@@ -96,7 +96,7 @@ fn an_arrow_gathers_men_at_its_point_from_its_tail() {
     for _ in 0..36 {
         sim.tick();
     }
-    assert!(men(&sim, &stage) > 1.8 * stage_was, "{stage_was} to {}", men(&sim, &stage));
+    assert!(men(&sim, &stage) > 2.0 * stage_was, "{stage_was} to {}", men(&sim, &stage));
     assert!(men(&sim, &tail) < tail_was);
 }
 

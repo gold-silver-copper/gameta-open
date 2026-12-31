@@ -15,6 +15,8 @@ pub struct Ask {
     pub from: u64,
     pub seeds: u64,
     pub only: Option<String>,
+    /// Of E3's cases, the first so many.
+    pub cases: usize,
 }
 
 /// One finished campaign, cut down to what is counted.
@@ -241,7 +243,7 @@ fn e3(ask: &Ask) {
         ("nobody fears the leader", &["fear=99"]),
         ("trains are slow to load", &["trains=0.004"]),
     ];
-    for (name, changes) in cases {
+    for (name, changes) in cases.into_iter().take(ask.cases) {
         let mut rules = ask.rules.clone();
         for c in changes {
             match rules.with(c) {
@@ -291,9 +293,9 @@ fn orders(sim: &Sim, p: u8, what: Choice) -> Option<Vec<Order>> {
     match what {
         Choice::Sit | Choice::Gift => Some(Vec::new()),
         Choice::Idle => sim.power(p).map(|w| vec![Order::Dials(w.dials)]),
-        Choice::Wide => pick(ideas(sim, p, 8, 10.0, false), &|i| i.points * i.odds.min(2.5) / (5.0 + i.depth)),
-        Choice::Deep => pick(ideas(sim, p, 3, 16.0, false), &|i| i.depth * i.odds.min(4.0) * (1.1 - i.rough)),
-        Choice::Quick => pick(ideas(sim, p, 4, 8.0, false), &|i| i.odds / (2.0 + i.depth)),
+        Choice::Wide => pick(ideas(sim, p, 5, 10.0, false), &|i| i.points * i.odds.min(2.5) / (5.0 + i.depth)),
+        Choice::Deep => pick(ideas(sim, p, 2, 16.0, false), &|i| i.depth * i.odds.min(4.0) * (1.1 - i.rough)),
+        Choice::Quick => pick(ideas(sim, p, 3, 8.0, false), &|i| i.odds / (2.0 + i.depth)),
         Choice::Bread => {
             let mut dials = [0.1; 5];
             if let Some(d) = dials.get_mut(BREAD) {

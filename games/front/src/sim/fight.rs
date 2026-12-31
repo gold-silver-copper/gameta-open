@@ -3,7 +3,7 @@
 //! cell; what is lost follows the square law, so gathering pays, and crowding,
 //! tiredness and empty wagons are what stops it.
 
-use super::{AIR, Field, Kind, NAMES, Phase, SHORT, Sim, get};
+use super::{AIR, Field, Kind, NAMES, Phase, SHELLS, SHORT, Sim, get};
 
 /// One cell's blow at another.
 struct Blow {
@@ -59,7 +59,8 @@ impl Sim {
                 lane.set(usize::from(*i), *a);
             }
             let p = op.power;
-            let armed = self.power(p).is_some_and(|w| w.shells > 0.0);
+            // Guns make an attack: with no shells left it is men against wire.
+            let guns = self.power(p).map_or(0.0, |w| if w.shells > 0.0 { 0.75 + get(&w.works, SHELLS) / w.born.max(1.0) } else { 0.5 });
             let fortune = self.chance(u64::from(op.id), 0);
             for (i, along) in &op.lane {
                 let i = usize::from(*i);
@@ -74,7 +75,7 @@ impl Sim {
                     continue;
                 }
                 busy.set(i, true);
-                let each = self.strength(i) * fortune * if armed { 1.0 } else { 0.55 } / aims.len() as f32;
+                let each = self.strength(i) * fortune * guns / aims.len() as f32;
                 for (side, to) in aims {
                     blows.push(Blow { from: i, to, side, power: each, op: k });
                 }
@@ -291,10 +292,11 @@ impl Sim {
             self.fire.change(i, |f| f * 0.8);
             self.track.change(i, |t| (t + 0.006 + 0.03 * rail).min(1.0));
             let most = if self.dig.at(i) > 1.0 || self.front.at(i) > 1 { 1.0 } else { 1.0 + 0.5 * f32::from(u8::from(self.holds_fast(i))) };
-            self.dig.change(i, |d| (d + 0.022).min(most));
+            self.dig.change(i, |d| (d + self.rules.spade).min(most));
             if self.cut.at(i) && self.mass.at(i) > 0.02 && stock < 0.3 && self.front.at(i) <= 3 {
                 // No bread and no way home: a few every day, then all.
-                let part = if self.ready.at(i) < 0.12 { 0.35 } else { 0.03 };
+                let part = if self.ready.at(i) < 0.12 { 0.35 } else { 0.035 };
+                self.ready.change(i, |r| (r - 0.02).max(0.05));
                 let gone = self.mass.at(i) * part;
                 self.mass.add(i, -gone);
                 self.armour.change(i, |a| a * (1.0 - part));
