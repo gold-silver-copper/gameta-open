@@ -32,7 +32,7 @@ impl Ledger {
                 Goods::default()
             }
         });
-        let mut income = Seats::from_fn(|s| {
+        let income = Seats::from_fn(|s| {
             if !w.palaces[s].standing() {
                 return Goods::default();
             }

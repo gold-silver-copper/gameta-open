@@ -7,20 +7,15 @@ publish.workspace = true
 description = "A Bronze Age palace economy, a century of ruin, and the dig that finds what is left"
 
 [dependencies]
-ab_glyph.workspace = true
-bytemuck.workspace = true
+board = { path = "../../engine/board" }
 compose.workspace = true
 engine = { package = "stage", path = "../../engine/stage" }
-glam.workspace = true
 gpu.workspace = true
 seed = { workspace = true, features = ["serde"] }
 serde.workspace = true
 serde_json.workspace = true
 synth.workspace = true
-ui.workspace = true
-wgpu.workspace = true
 window.workspace = true
-winit.workspace = true
 work.workspace = true
 
 [lints]

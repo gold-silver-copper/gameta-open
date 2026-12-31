@@ -78,9 +78,6 @@ impl World {
         self.stir();
         self.march();
         self.roam();
-        for (_, p) in self.palaces.iter_mut() {
-            p.marching = None;
-        }
         self.age();
         self.year += 1;
         self.read_omens();
@@ -188,7 +185,10 @@ impl World {
                     b.temper = if how == Approach::Seize { 1.0 } else { 0.0 };
                 }
             }
-            Order::March { to } => p.marching = Some(to),
+            Order::March { to } => {
+                p.marching = Some((to, year));
+                self.tell(Event::Marched(seat, to));
+            }
             Order::Ration(on) => p.rationing = on,
             Order::Shut(on) => p.shut = on,
             Order::HoldWater(on) => p.holds_water = on,
@@ -495,7 +495,7 @@ impl World {
                     let free = if fired {
                         left[good]
                     } else {
-                        left[good] - needs[good]
+                        left[good] - 0.5 * needs[good]
                     };
                     let shut = self.palaces[seat].shut || self.palaces[t.other(seat)].shut;
                     let sent = if shut || *t.withheld.side(writer) {
@@ -728,13 +728,13 @@ impl World {
             let (die, leave, births, crowd, ration, spoil, granary) = (
                 r.die, r.leave, r.births, r.crowd, r.ration, r.spoil, r.granary,
             );
-            let immune = r.plague_immune as u8;
+            let (immune, village) = (r.plague_immune as u8, r.village);
             let start = seat.site().people;
             let p = &mut self.palaces[seat];
             let people = p.people();
             if p.fate.is_some() {
                 // Villages among the ruins feed themselves, and only themselves.
-                let more = births * (1.0 - people / (0.6 * start));
+                let more = births * (1.0 - people / (village * start));
                 scale(&mut p.folk, 1.0 + more);
                 continue;
             }
@@ -911,9 +911,13 @@ impl World {
 
     fn march(&mut self) {
         for seat in Seat::ALL {
-            let Some(to) = self.palaces[seat].marching else {
+            let Some((to, since)) = self.palaces[seat].marching else {
                 continue;
             };
+            if self.year == since {
+                continue;
+            }
+            self.palaces[seat].marching = None;
             if !self.palaces[seat].standing() || !self.palaces[to].standing() {
                 continue;
             }
@@ -930,7 +934,12 @@ impl World {
                 self.shift_trust(seat, by, if by == to { -1.0 } else { -0.2 });
             }
             let luck = self.rng(Salt::Luck, 50 + seat.index()).unit();
-            let how = clash(self.army(seat), self.defence(to), self.rules.burn, luck);
+            let mut how = clash(self.army(seat), self.defence(to), self.rules.burn, luck);
+            // An army goes home with what it can carry: only an open town burns.
+            if how == Clash::Burned && self.palaces[to].walls > 0 {
+                how = Clash::Plundered;
+            }
+            self.palaces[to].raided.push(seat);
             let p = &mut self.palaces[seat];
             p.store[Good::Grain] *= 0.88;
             p.bronze = (p.bronze - 0.08).max(0.0);
@@ -990,7 +999,7 @@ impl World {
         p.fate = Some((year, fate));
         let mut road = p.folk;
         scale(&mut road, 0.5);
-        scale(&mut p.folk, if fate == Fate::Burned { 0.28 } else { 0.38 });
+        scale(&mut p.folk, if fate == Fate::Burned { 0.2 } else { 0.3 });
         let arms = p.bronze;
         p.store = Goods::default();
         p.reliance = 0.0;
@@ -1061,7 +1070,7 @@ impl World {
                     false,
                 )
             } else {
-                let room = 1.0 - p.people() / (0.6 * to.site().people);
+                let room = 1.0 - p.people() / (self.rules.village * to.site().people);
                 (room * (0.3 + 0.2 * f32::from(b.years.min(6))), true)
             };
             if score + luck > best.2 {
@@ -1088,7 +1097,7 @@ impl World {
         let many = b.people();
         let from = b.mostly();
         if !self.palaces[host].standing() {
-            let room = 0.7 * host.site().people - self.palaces[host].people();
+            let room = self.rules.village * host.site().people - self.palaces[host].people();
             if b.settle && room > 0.0 {
                 let share = (room / many).min(1.0);
                 for (seat, n) in b.folk.iter_mut() {

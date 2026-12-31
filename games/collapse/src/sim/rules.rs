@@ -44,9 +44,9 @@ rules! {
     planted: 0.0,
 
     /// All harvests.
-    fields: 1.0,
-    copper_need: 0.4,
-    tin_need: 0.2,
+    fields: 1.12,
+    copper_need: 0.3,
+    tin_need: 0.15,
     finery_need: 0.12,
     /// How much of a harvest is lost with no bronze at all.
     tools: 0.34,
@@ -64,6 +64,10 @@ rules! {
     births: 0.012,
     /// Most people a realm carries, as a share of those it began with.
     crowd: 1.25,
+    /// Most people who find a living in the ruins of a palace, as a share of those it began with.
+    village: 0.4,
+    /// Years a fired promise must be kept to be history.
+    history: 14.0,
     /// Of the people with no food in a year, how many die and how many leave.
     die: 0.35,
     leave: 0.4,
@@ -72,7 +76,7 @@ rules! {
     /// The century dries by this much, and ordinary years differ by this much.
     drying: 0.12,
     weather: 0.13,
-    spell_depth: 0.36,
+    spell_depth: 0.45,
     spells: 9.0,
     quake: 0.02,
     plague: 0.012,
@@ -95,7 +99,7 @@ rules! {
     way: 0.03,
     ruin_way: 0.2,
     skim: 0.3,
-    skim_found: 0.15,
+    skim_found: 0.09,
 
     breach_partner: 0.45,
     breach_others: 0.14,
@@ -106,6 +110,7 @@ rules! {
     find_deed: 3.0,
     find_fired: 3.0,
     find_wet: 0.9,
+    find_letter: 1.5,
     find_half: 14.0,
 }
 

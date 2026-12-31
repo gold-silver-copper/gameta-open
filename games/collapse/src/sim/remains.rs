@@ -31,6 +31,8 @@ pub enum What {
     /// Soft clay that nobody fired: only a burned palace keeps it.
     Mud(u16),
     Ash(u16),
+    /// A letter in another palace's archive that begs for help against this one.
+    Letter(Seat),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -77,6 +79,12 @@ impl World {
             Ground::Burned => 0.8,
             Ground::Empty => 0.9,
             Ground::LivedOn => 0.55,
+        };
+
+        let legible = |g: Ground| match g {
+            Ground::Burned => 0.95,
+            Ground::Empty => 0.7,
+            Ground::LivedOn => 0.4,
         };
         let mut finds = Vec::new();
         // A boast is worth less than a deed, and the second time it is said half as much again.
@@ -140,11 +148,6 @@ impl World {
                 }
                 continue;
             }
-            let legible = |g: Ground| match g {
-                Ground::Burned => 0.95,
-                Ground::Empty => 0.7,
-                Ground::LivedOn => 0.4,
-            };
             let (own, theirs) = (legible(ground), legible(self.ground(other)) * 0.8);
             let whole = 1.0 - (1.0 - own) * (1.0 - theirs);
             let kind = match (t.end, t.pact) {
@@ -153,14 +156,17 @@ impl World {
                 (_, Pact::Brothers) => 1.4,
                 _ => 1.0,
             };
-            let weight = r.find_fired * kind * whole * said[other];
-            said[other] *= 0.5;
-            let copy = (theirs > own).then_some(other);
             let year = if let Clay::Fired(y) = t.clay {
                 y
             } else {
                 t.written
             };
+            let ran = t.end.map_or(self.year, |(y, _)| y).saturating_sub(year);
+            let history = 0.2 + 0.8 * (f32::from(ran) / r.history.max(1.0)).min(1.0);
+            let weight = r.find_fired * kind * whole * history * said[other];
+            said[other] *= 0.5;
+            let copy = (theirs > own).then_some(other);
+
             finds.push(Find {
                 what: What::Tablet {
                     tablet: t.clone(),
@@ -170,6 +176,19 @@ impl World {
                 whole,
                 weight,
             });
+        }
+        for (at, victim) in self.palaces.iter().filter(|(at, _)| *at != seat) {
+            let times = victim.raided.iter().filter(|by| **by == seat).count();
+            if times > 0 {
+                let whole = legible(self.ground(at));
+                let weight = r.find_letter * whole * (1.0 + 0.3 * (times.min(4) - 1) as f32);
+                finds.push(Find {
+                    what: What::Letter(at),
+                    year: self.year,
+                    whole,
+                    weight,
+                });
+            }
         }
         if mud > 0 {
             finds.push(Find {

@@ -227,7 +227,7 @@ fn lead(w: &World, me: Seat) -> Vec<Order> {
                 (bread * (0.4 + w.trust[me][to]), Approach::Beg)
             }
         } else {
-            let room = 0.7 * to.site().people - p.people();
+            let room = w.rules.village * to.site().people - p.people();
             (0.9 * (room / b.people()).clamp(0.0, 1.0), Approach::Settle)
         };
         if best.as_ref().is_none_or(|(s, _)| score > *s) {
@@ -344,6 +344,10 @@ fn welcome(w: &World, me: Seat, b: &super::Band, t: Traits, left: f32) -> Answer
 
 /// Everything this court could spend a seal on, with how much it wants to.
 fn ideas(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<(f32, Order)> {
+    // Bread to be put by is not for sale.
+    let mut l = l.clone();
+    l.needs[me][Good::Grain] *= 1.0 + 0.4 * t.reserve;
+    let l = &l;
     let mut ideas: Vec<(f32, Order)> = Vec::new();
     let p = &w.palaces[me];
     let live = w.desk(me).count();
@@ -378,14 +382,16 @@ fn ideas(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<(f32, Order)> {
                 }
             }
         }
-        if t.war > 0.0 && me.neighbours().contains(&other) {
+        if t.war > 0.0 && me.neighbours().contains(&other) && p.marching.is_none() && w.year > 8 {
             let (plundered, burned) = super::step::odds(w.army(me), w.defence(other), w.rules.burn);
             let loot = w.palaces[other].store[Good::Grain] / p.people();
             let ties = w
                 .desk(me)
                 .filter(|d| d.other(me) == other && d.fired())
                 .count() as f32;
-            let want = 1.8 * plundered + 2.5 * burned - 1.2 + loot - ties;
+            let open = w.palaces[other].walls == 0;
+            let want =
+                1.9 * (plundered + burned) + if open { burned } else { 0.0 } - 0.9 + loot - ties;
             if plundered + burned > 0.55 {
                 ideas.push((t.war * want, Order::March { to: other }));
             }
@@ -416,11 +422,18 @@ fn ideas(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<(f32, Order)> {
     }
     // The strongest people on the road within reach, and what they would meet here.
     let near = |b: &&super::Band| b.to == me || b.at == me || b.at.neighbours().contains(&me);
+    let coming = |s: &Seat| w.palaces[*s].marching.is_some_and(|(to, _)| to == me);
+    let armies = me
+        .neighbours()
+        .iter()
+        .filter(|s| coming(s))
+        .map(|s| w.army(*s));
     let threat = w
         .bands
         .iter()
         .filter(near)
         .map(|b| w.onslaught(b))
+        .chain(armies)
         .fold(0.0, f32::max);
     let abroad = if w.year > 30 { 0.35 } else { 0.0 };
     let fear = (threat / w.defence(me).max(0.1)).min(1.6) + abroad;

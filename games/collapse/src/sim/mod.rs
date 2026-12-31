@@ -276,7 +276,10 @@ pub struct Palace {
     pub fed: bool,
     pub starved: bool,
     pub answers: Vec<(u32, Answer)>,
-    pub marching: Option<Seat>,
+    /// Where its army is going, and the year it set out: it arrives the year after.
+    pub marching: Option<(Seat, u16)>,
+    /// The courts whose armies came here.
+    pub raided: Vec<Seat>,
     pub books: Books,
 }
 
@@ -469,6 +472,8 @@ pub enum Event {
     Abandoned(Seat),
     Settled(Seat, Seat, f32),
     Aided(Seat, Seat, f32),
+    /// An army has set out, and against whom.
+    Marched(Seat, Seat),
     Raised(Seat, Deed),
     TornDown(Seat),
 }
@@ -491,6 +496,7 @@ impl Event {
             | Event::Plundered(a, b)
             | Event::Burned(a, b)
             | Event::Settled(a, b, _)
+            | Event::Marched(a, b)
             | Event::Aided(a, b, _) => [Some(a), Some(b)],
             Event::Quake(a)
             | Event::Plague(a)
@@ -603,6 +609,7 @@ impl World {
                 starved: false,
                 answers: Vec::new(),
                 marching: None,
+                raided: Vec::new(),
                 books: Books::default(),
             }
         });

@@ -75,6 +75,13 @@ pub fn event(e: &Event, me: Seat) -> String {
             format!("{}'s", s.name())
         }
     };
+    let of = |many: f32, from: Seat| {
+        if from == me {
+            format!("{} of your people", people(many))
+        } else {
+            format!("{} people of {}", people(many), from.name())
+        }
+    };
     let line = match *e {
         Event::Offered(a, b) => format!("{} sent a tablet to {}", n(a), n(b)),
         Event::Sealed(a, b) => format!("{} and {} sealed a tablet", n(a), n(b)),
@@ -111,24 +118,13 @@ pub fn event(e: &Event, me: Seat) -> String {
             share * 100.0
         ),
         Event::Rising(a, _) => format!("one of {} provinces rose", whose(a)),
-        Event::Admitted(host, from, many) => format!(
-            "{} gave land to {} people of {}",
-            n(host),
-            people(many),
-            n(from)
-        ),
-        Event::Fed(host, from, many) => format!(
-            "{} fed {} people of {} and sent them on",
-            n(host),
-            people(many),
-            n(from)
-        ),
-        Event::TurnedAway(host, from, many) => format!(
-            "{} shut the gates on {} people of {}",
-            n(host),
-            people(many),
-            n(from)
-        ),
+        Event::Admitted(host, from, many) => format!("{} gave land to {}", n(host), of(many, from)),
+        Event::Fed(host, from, many) => {
+            format!("{} fed {} and sent them on", n(host), of(many, from))
+        }
+        Event::TurnedAway(host, from, many) => {
+            format!("{} shut the gates on {}", n(host), of(many, from))
+        }
         Event::Repelled(host, from) => format!(
             "{} held the walls against the people of {}",
             n(host),
@@ -156,15 +152,15 @@ pub fn event(e: &Event, me: Seat) -> String {
         ),
         Event::Settled(place, from, many) => {
             format!(
-                "{} people of {} settled in the ruins of {}",
-                people(many),
-                from.name(),
+                "{} settled in the ruins of {}",
+                of(many, from),
                 place.name()
             )
         }
         Event::Aided(a, b, much) => {
             format!("{} sent {much:.0} grain to {} as a brother", n(a), n(b))
         }
+        Event::Marched(a, b) => format!("{} sent an army against {}", n(a), n(b)),
         Event::Raised(a, d) => format!("{} raised a stone: {}", n(a), deed(d)),
         Event::TornDown(a) => format!("{} pulled down a monument for the wall", n(a)),
     };
@@ -178,6 +174,7 @@ pub fn grave(e: &Event, me: Seat) -> bool {
         Event::Hunger(a, share) => *a == me && *share > 0.1,
         Event::Rising(a, _) | Event::Quake(a) | Event::Plague(a) => *a == me,
         Event::Plundered(a, _) => *a == me,
+        Event::Marched(_, b) => *b == me,
         _ => false,
     }
 }
@@ -295,6 +292,17 @@ pub fn telling(w: &World, me: Seat, find: &Find) -> Telling {
                 }
             }
         }
+        What::Letter(at) => t(
+            format!("A letter found at {}", at.name()),
+            String::from(
+                "\u{201c}The enemy's ships are here. They have burned my towns.\u{201d} The enemy is not named; perhaps a natural disaster.",
+            ),
+            format!(
+                "It was you. {} was writing to anyone who would read.",
+                at.name()
+            ),
+            true,
+        ),
         What::Mud(n) => t(
             "Grey mud".into(),
             "Nothing to report.".into(),

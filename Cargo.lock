@@ -533,20 +533,15 @@ dependencies = [
 name = "collapse"
 version = "0.1.0"
 dependencies = [
- "ab_glyph",
- "bytemuck",
+ "board",
  "compose",
- "glam",
  "gpu",
  "seed",
  "serde",
  "serde_json",
  "stage",
  "synth",
- "ui",
- "wgpu",
  "window",
- "winit",
  "work",
 ]
 
