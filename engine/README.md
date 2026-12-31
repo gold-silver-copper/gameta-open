@@ -31,6 +31,9 @@ engine/work     work off the drawing thread, no dependencies: a nearest-first bu
                 parallel map
 
 opt-in:
+engine/board    the kit for strategy games, on engine/stage's globe and maps: a host with a camera, picking and
+                strokes, an embedded Earth, text and widgets over the map, region and field layers, and evidence
+                that choices matter (its README)
 physics/*       voxphys and xpbd, each standing on its own; vehicles (soft-body bike, buggy, coupé) on xpbd
 engine/tui      ratatui in a window, on window and gpu, beside engine/ui: a ratatui backend whose grid of
                 cells is one draw call and sends only the cells that changed, keys and mouse as crossterm

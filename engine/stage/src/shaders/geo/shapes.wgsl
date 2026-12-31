@@ -56,7 +56,10 @@ fn vs_shapes(v: VIn) -> VOut {
 
 @fragment
 fn fs_areas(in: VOut) -> @location(0) vec4<f32> {
-    let a = in.colour.a * S.look.x * mix(1.0, 0.7, S.look.z);
+    // The globe hides what is on its far side (close up the ground is not
+    // the sphere, and an area lies over it).
+    let shows = mix(1.0, in.q.y, GEO.proj.w * (1.0 - S.look.z));
+    let a = in.colour.a * S.look.x * mix(1.0, 0.7, S.look.z) * shows;
     if (a <= 0.002) { discard; }
     let h = hazed(in.colour.rgb, a, in.world);
     return vec4<f32>(h.rgb * h.a, h.a);

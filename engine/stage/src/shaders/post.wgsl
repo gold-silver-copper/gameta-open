@@ -2,10 +2,10 @@
 // mapping, chromatic aberration, scanlines, grain, vignette, fades.
 // Each screen's look (gfx::Look) is the generated module engine::look: FLARE_RAYS (the
 // starburst's sharpness, falloff and gain), WATER (an underwater wobble in
-// place of the CRT curve) and FLASH_LIFTS (a flash brightens what is there
-// instead of washing to white).
+// place of the CRT curve), FLASH_LIFTS (a flash brightens what is there
+// instead of washing to white) and VIGNETTE (how dark the corners are).
 
-import package::engine::look::{FLARE_RAYS, WATER, FLASH_LIFTS};
+import package::engine::look::{FLARE_RAYS, WATER, FLASH_LIFTS, VIGNETTE};
 import package::engine::wipe::hex_wipe;
 
 struct Post {
@@ -170,7 +170,7 @@ fn fs_composite(in: FOut) -> @location(0) vec4<f32> {
         col = col * (1.0 - sl * 0.35 * (1.0 - s));
     }
     // Vignette.
-    let v = 1.0 - 0.45 * pow(length(cc) * 0.75, 2.5);
+    let v = 1.0 - VIGNETTE * pow(length(cc) * 0.75, 2.5);
     col = col * v;
     // Grain.
     let n = h12(in.pos.xy + fract(t * 7.13) * 917.0) - 0.5;

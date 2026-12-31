@@ -354,6 +354,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "board"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "bytemuck",
+ "glam",
+ "gpu",
+ "libm",
+ "miniz_oxide 0.9.1",
+ "png",
+ "seed",
+ "stage",
+ "wgpu",
+ "window",
+ "work",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -509,6 +527,22 @@ dependencies = [
  "serde",
  "termcolor",
  "unicode-width",
+]
+
+[[package]]
+name = "collapse"
+version = "0.1.0"
+dependencies = [
+ "board",
+ "compose",
+ "gpu",
+ "seed",
+ "serde",
+ "serde_json",
+ "stage",
+ "synth",
+ "window",
+ "work",
 ]
 
 [[package]]
@@ -1230,6 +1264,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "front"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "bytemuck",
+ "compose",
+ "glam",
+ "gpu",
+ "seed",
+ "serde",
+ "serde_json",
+ "stage",
+ "synth",
+ "ui",
+ "wgpu",
+ "window",
+ "winit",
+ "work",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1900,6 +1955,27 @@ name = "khronos_api"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
+
+[[package]]
+name = "lag"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "bytemuck",
+ "compose",
+ "glam",
+ "gpu",
+ "seed",
+ "serde",
+ "serde_json",
+ "stage",
+ "synth",
+ "ui",
+ "wgpu",
+ "window",
+ "winit",
+ "work",
+]
 
 [[package]]
 name = "lalrpop-util"

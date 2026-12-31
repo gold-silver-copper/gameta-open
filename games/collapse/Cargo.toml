@@ -1,0 +1,22 @@
+[package]
+name = "collapse"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "A Bronze Age palace economy, a century of ruin, and the dig that finds what is left"
+
+[dependencies]
+board = { path = "../../engine/board" }
+compose.workspace = true
+engine = { package = "stage", path = "../../engine/stage" }
+gpu.workspace = true
+seed = { workspace = true, features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+synth.workspace = true
+window.workspace = true
+work.workspace = true
+
+[lints]
+workspace = true
