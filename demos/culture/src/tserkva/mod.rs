@@ -32,6 +32,7 @@ impl engine::Demo for Tserkva {
         flare_rays: [48.0, 6.0, 0.5],
         water: false,
         flash_lifts: true,
+        vignette: 0.45,
     };
     const SCORE: &'static dyn engine::music::Score = &music::Music;
     type Scene = gfx::Gfx;

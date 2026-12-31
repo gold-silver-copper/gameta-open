@@ -1,0 +1,24 @@
+[package]
+name = "board"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The kit for strategy games: a globe or map to play on, an embedded Earth, readable text and widgets, region and field layers, and proof that choices matter."
+
+[dependencies]
+ab_glyph.workspace = true
+bytemuck.workspace = true
+engine = { package = "stage", path = "../stage" }
+glam.workspace = true
+gpu.workspace = true
+libm.workspace = true
+miniz_oxide.workspace = true
+png.workspace = true
+seed.workspace = true
+wgpu.workspace = true
+window.workspace = true
+work.workspace = true
+
+[lints]
+workspace = true
