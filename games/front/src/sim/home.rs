@@ -210,9 +210,10 @@ impl Sim {
                     let ready: f32 = front.iter().map(|(i, _)| self.mass.at(*i) * self.ready.at(*i)).sum::<f32>() / men.max(0.01);
                     let arrived = usize::from(op.tip) >= last;
                     let age = day - op.start;
+                    let bled = usize::from(op.tip) <= op.cross && op.cost > 0.3 * op.need && op.cost > 2.0 * op.toll;
                     if arrived {
                         self.finish(k, true, "has arrived");
-                    } else if age > 6 && ready < 0.3 {
+                    } else if age > 6 && (ready < 0.3 || bled) {
                         self.finish(k, false, "is spent");
                     } else if age > 120 || (age > 6 && front.is_empty()) {
                         self.finish(k, false, "has nowhere to go");

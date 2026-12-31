@@ -207,7 +207,7 @@ fn arrow(ui: &mut Ui<Act>, line: &[[f32; 2]], brush: &Brush, time: f64) {
     let end = line.last().copied().unwrap_or(p);
     let d = (end[0] - p[0]).hypot(end[1] - p[1]).max(0.01);
     let way = [(end[0] - p[0]) / d, (end[1] - p[1]) / d];
-    let wing = half * 1.9;
+    let wing = half * 1.6;
     let (l, r) = ([p[0] - way[1] * wing, p[1] + way[0] * wing], [p[0] + way[1] * wing, p[1] - way[0] * wing]);
     ui.paint.poly(&[l, end, r], brush.colour.with_alpha(brush.alpha * if brush.filled >= 1.0 { 0.85 } else { 0.35 }));
     ui.paint.path(&[l, end, r, l], 1.8, CREAM.with_alpha(0.9 * brush.alpha));
@@ -717,7 +717,7 @@ fn card(f: &mut Front, ui: &mut Ui<Act>) {
     let end = plan.path.last().map_or(0, |c| usize::from(*c));
     let brk = plan.path.get(plan.cross).map_or(0, |c| usize::from(*c));
     let to = if sim.at_war(f.me, plan.target) { get(&NAMES, plan.target).to_string() } else { format!("{}: THIS IS A NEW WAR", get(&NAMES, plan.target)) };
-    ui.write(b.take_top(26.0), &format!("From near {} towards {}", sim.place(brk), sim.place(end)), 18.0, Face::SerifBold, CREAM, Align::Left);
+    ui.write(b.take_top(26.0), &if sim.place(brk) == sim.place(end) { format!("Towards {}", sim.place(end)) } else { format!("By {} towards {}", sim.place(brk), sim.place(end)) }, 18.0, Face::SerifBold, CREAM, Align::Left);
     ui.write(b.take_top(20.0), &to, 14.0, Face::Bold, if sim.at_war(f.me, plan.target) { THEME.dim } else { FIRE }, Align::Left);
     let full = (plan.spare / plan.need).min(1.0);
     let manned = format!("It wants {:.0} divisions; the tail can give {:.0}.", plan.need, plan.spare.min(plan.need));

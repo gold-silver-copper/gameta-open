@@ -167,6 +167,8 @@ pub struct Front {
     pub film: Reel,
     sound: Option<Sound>,
     pub muted: bool,
+    /// The camera is to show all of Europe, for the film.
+    refit: bool,
     fresh: Option<(Shot, f32)>,
     lines: Option<Arc<Vec<Line>>>,
     lined: u32,
@@ -229,6 +231,7 @@ impl Front {
             film: Reel::default(),
             sound: (!window::scripted()).then(|| Sound::new(seed)),
             muted: false,
+            refit: false,
             fresh: None,
             lines: None,
             lined: u32::MAX,
@@ -414,6 +417,7 @@ impl Front {
 
     fn finish(&mut self) {
         self.screen = Screen::End;
+        self.refit = true;
         self.paused = true;
         self.tool = Tool::Look;
         self.draft = None;
@@ -898,6 +902,9 @@ impl Board for Front {
             }
         }
         if self.screen == Screen::End {
+            if std::mem::take(&mut self.refit) {
+                cx.fly(48.0, 21.5, 3.2);
+            }
             self.play(dt);
         }
         *cx.hand = if self.tool == Tool::Look || self.screen != Screen::War { Hand::Pan } else { Hand::Draw };
@@ -908,6 +915,7 @@ impl Board for Front {
                 l.show(shot, seconds);
             }
             l.supply += (supply - l.supply) * (dt * 6.0).min(1.0);
+            l.viewer = self.me;
             l.armies = if ending { 0.0 } else { 1.0 };
         }
         cx.show("ways", supply > 0.0);

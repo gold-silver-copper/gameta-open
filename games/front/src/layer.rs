@@ -34,6 +34,8 @@ struct Look {
     how: vec4<f32>,
     // Winter, mud, how much armies show, how much fronts glow.
     air: vec4<f32>,
+    // Whose supply is shown.
+    who: vec4<f32>,
     colours: array<vec4<f32>, 8>,
 };
 @group(3) @binding(0) var<uniform> L: Look;
@@ -122,8 +124,10 @@ fn soft(p: vec2<f32>) -> f32 {
     if (L.how.w > 0.0) {
         // Fed ground shines like lamplight; hungry ground is a bruise.
         let bread = mix(vec3<f32>(0.20, 0.03, 0.16), mix(vec3<f32>(0.75, 0.16, 0.05), vec3<f32>(1.0, 0.72, 0.25), smoothstep(0.35, 0.95, fed)), smoothstep(0.02, 0.4, fed));
-        c = mix(c, bread, 0.8 * L.how.w);
-        a = mix(a, 0.62 * there, L.how.w);
+        // What others eat is not known: their land goes dark.
+        let ours = select(0.0, 1.0, f32(first) == L.who.x);
+        c = mix(c, mix(ink * 0.12, bread * 0.42, ours), L.how.w);
+        a = mix(a, mix(0.72, 0.66, ours) * there, L.how.w);
     }
     // Snow and mud lie over the wash.
     let drift = soft(uv * n * vec2<f32>(0.7, 1.4) + 7.0);
@@ -278,6 +282,7 @@ pub struct FrontLayer {
     pub supply: f32,
     pub armies: f32,
     pub glow: f32,
+    pub viewer: u8,
     fresh: Option<(Shot, f32)>,
     air: [f32; 2],
     along: f32,
@@ -299,7 +304,7 @@ impl FrontLayer {
         let pictures: Vec<[wgpu::Texture; PLANES]> =
             (0..2).map(|_| std::array::from_fn(|_| gpu.texture("front", size, wgpu::TextureFormat::Rgba16Float, 1, usage))).collect();
         let fs = wgpu::ShaderStages::FRAGMENT;
-        let bytes = std::mem::size_of::<[[f32; 4]; 3 + POWERS]>() as u64;
+        let bytes = std::mem::size_of::<[[f32; 4]; 4 + POWERS]>() as u64;
         let mut entries = vec![gfx::uniform_entry(0, fs, false, bytes)];
         entries.extend((1..7).map(|i| gfx::texture_entry(i, fs, wgpu::TextureViewDimension::D2)));
         let own = gpu::post::layout(&gpu.device, "front", &entries);
@@ -327,6 +332,7 @@ impl FrontLayer {
             supply: 0.0,
             armies: 1.0,
             glow: 1.0,
+            viewer: 0,
             fresh: None,
             air: [0.0; 2],
             along: 1.0,
@@ -372,6 +378,7 @@ impl GeoLayer for FrontLayer {
             BOUNDS.map(|v| v as f32),
             [self.along, cx.fade, self.clock, self.supply],
             [self.air.first().copied().unwrap_or(0.0), self.air.last().copied().unwrap_or(0.0), self.armies, self.glow],
+            [f32::from(self.viewer), 0.0, 0.0, 0.0],
         ];
         u.extend(self.colours);
         cx.gpu.queue.write_buffer(&self.uniform, 0, bytemuck::cast_slice(&u));
