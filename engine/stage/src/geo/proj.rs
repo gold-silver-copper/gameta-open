@@ -187,6 +187,22 @@ impl Side {
         (MAP_DIST / (0.76 * self.scale())).min(GLOBE_TOP)
     }
 
+    /// Puts (lat, lon) in the middle: the globe turns to it, a map pans to
+    /// it (and turns its meridian, where the map is the same on any).
+    pub fn centre_on(&mut self, lat: f64, lon: f64) {
+        let lat = lat.clamp(-89.0, 89.0);
+        if self.proj == Projection::Globe {
+            (self.lat, self.lon) = (lat, lon);
+            return;
+        }
+        if !matches!(self.proj, Projection::Azimuthal | Projection::Lambert) {
+            self.lon = lon;
+        }
+        if let Some(p) = self.fitted(DVec3::from_array(geo_dir(lat, lon))) {
+            self.pan = p.to_array();
+        }
+    }
+
     /// The fitted xy of geographic `g` (anchored on itself), before pan
     /// and scale; `None` where the map does not show it.
     fn fitted(&self, g: DVec3) -> Option<DVec2> {
@@ -1107,6 +1123,18 @@ mod tests {
     use super::*;
 
     const SIZE: [u32; 2] = [1600, 1000];
+
+    #[test]
+    fn a_side_centred_on_a_place_shows_it_in_the_middle() {
+        for proj in Projection::ALL {
+            let mut side = Side::new(proj, 40.0, 20.0);
+            side.zoom = 2.0;
+            side.centre_on(48.0, 31.0);
+            let at = ProjView::new(side).screen(SIZE, 48.0, 31.0, 0.0).unwrap();
+            let off = (at[0] - 800.0).hypot(at[1] - 500.0);
+            assert!(off < 1.0, "{}: {at:?}", proj.name());
+        }
+    }
 
     /// On every projection, a point drawn on screen picks back to itself.
     #[test]

@@ -12,7 +12,24 @@ Bundled assets, third-party algorithm ports, recorded parser test fixtures, and 
 - **Atkinson Hyperlegible Font (`apps/skywatch/assets/AtkinsonHyperlegible-*.ttf`)**:
   Braille Institute of America, SIL Open Font License 1.1 (`apps/skywatch/assets/OFL.txt`).
 
+- **The strategy games' kit (`engine/board/fonts/`)**:
+  Atkinson Hyperlegible as above (`OFL-Atkinson.txt`), and STIX Two Text, Copyright 2001-2021 The STIX Fonts Project Authors, cut down to Latin, Greek and Cyrillic; SIL Open Font License 1.1 (`OFL-STIX.txt`).
+
 ## Bundled & Runtime Data Sources
+
+- **The strategy games' Earth (`engine/board/data/`)**:
+  `earth.bin` is made from Natural Earth 1:50m vectors (public domain; naturalearthdata.com). `elevation.png` is made from Mapzen's Terrarium terrain tiles (AWS Terrain Tiles), whose required attribution is (github.com/tilezen/joerd, docs/attribution.md):
+  - ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+  - Australia terrain data © Commonwealth of Australia (Geoscience Australia) 2017;
+  - Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich;
+  - Canada terrain data contains information licensed under the Open Government Licence – Canada;
+  - Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers;
+  - Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration;
+  - Mexico terrain data source: INEGI, Continental relief, 2016;
+  - New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved);
+  - Norway terrain data © Kartverket;
+  - United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved;
+  - United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.
 
 - **Antarctica (`games/antarctica/data/LICENSES.md`)**:
   REMA elevation tiles, Antarctic Digital Database, SCAR Composite Gazetteer and BedMachine Antarctica (CC BY 4.0 / open scientific licences — see `games/antarctica/data/LICENSES.md` and `games/antarctica/data/CC-BY-4.0.txt`).
