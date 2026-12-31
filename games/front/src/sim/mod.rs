@@ -253,7 +253,7 @@ impl Sim {
         let mut powers = Vec::new();
         for p in 0..POWERS {
             let born: f32 = land.cities.iter().filter(|c| usize::from(c.owner) == p).map(|c| c.points).sum();
-            let army = if p < GREAT { rules.army } else { rules.army * born * 0.026 };
+            let army = if p < GREAT { rules.army * get(&cities::MIGHT, p) } else { rules.army * born * 0.026 };
             let dials = [0.3, 0.2, 0.15, 0.15, 0.2];
             powers.push(Power {
                 dials,

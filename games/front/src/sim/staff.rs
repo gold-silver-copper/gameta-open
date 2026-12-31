@@ -62,6 +62,7 @@ impl Sim {
                 base.change(i, |w| w * 0.45);
             }
             let rolling = op.phase == Phase::Rolling;
+            let gather = self.rules.gathers(op.power);
             for (i, along) in &op.lane {
                 let (i, along) = (usize::from(*i), usize::from(*along));
                 if self.owner.at(i) != op.power {
@@ -69,9 +70,9 @@ impl Sim {
                 }
                 let head = usize::from(op.tip).max(op.cross);
                 let w = if !rolling && along + STAGE >= op.cross {
-                    self.rules.gather
+                    gather
                 } else if rolling && along + STAGE > head {
-                    if self.front.at(i) == 0 { self.rules.gather } else { self.rules.gather * 0.8 }
+                    if self.front.at(i) == 0 { gather } else { gather * 0.8 }
                 } else if rolling && self.front.at(i) <= 1 {
                     1.0
                 } else {

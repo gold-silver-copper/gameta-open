@@ -98,6 +98,10 @@ pub const CITIES: &[Seat] = &[
 pub const CAPITALS: [&str; 8] =
     ["Paris", "Hamburg", "Vienna", "Kiev", "London", "Madrid", "Stockholm", "Ankara"];
 
+/// Armies and barracks beside the common measure: what evens out a bad
+/// place on the map.
+pub const MIGHT: [f32; 8] = [0.96, 1.0, 1.12, 1.04, 1.0, 1.0, 1.0, 1.0];
+
 /// Latitude and longitude.
 type Place = (f32, f32);
 

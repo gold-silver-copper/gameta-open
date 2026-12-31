@@ -1,5 +1,6 @@
 //! The country behind the front: factories, barracks, weariness, collapse.
 
+use super::cities::MIGHT;
 use super::{AIR, BREAD, GREAT, Kind, NAMES, POWERS, Phase, SHELLS, Sim, TANKS, get};
 
 /// Days for the factories to come half way round to a new dial.
@@ -19,6 +20,7 @@ impl Sim {
             }
         }
         let (gift, make) = (self.rules.gift, self.rules.make);
+        let (arms, year) = (self.rules.arms, self.day as f32 / 365.0);
         let mut men = [0.0f32; POWERS];
         let mut tanks = [0.0f32; POWERS];
         let mut armies = [0.0f32; POWERS];
@@ -41,10 +43,10 @@ impl Sim {
             let bread = get(&w.works, BREAD) / w.born.max(1.0);
             // The barracks fill an army up to its size and little more.
             let full = (1.6 - get(&armies, p) / w.army.max(1.0)).clamp(0.0, 1.0);
-            let calls = self.rules.recruits * part * (1.0 - w.tired / 130.0) * full * (0.8 + bread);
+            let calls = self.rules.recruits * part * (1.0 - w.tired / 130.0) * full * (0.8 + bread) * get(&MIGHT, p);
             if let (Some(m), Some(t)) = (men.get_mut(p), tanks.get_mut(p)) {
                 *m = if w.fallen { 0.0 } else { calls * if wars > 0 { 1.0 } else { 0.6 } };
-                *t = 0.012 * get(&w.works, TANKS);
+                *t = 0.010 * get(&w.works, TANKS) * (1.0 + arms * year);
             }
             // (Grief is booked as the dead are: see `mourn`.)
             let load = if wars > 0 { 0.012 + 0.006 * rolling as f32 } else { -0.05 };

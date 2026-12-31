@@ -53,7 +53,7 @@ fn every_city_stands_on_its_owners_ground_and_every_neighbour_agrees() {
 fn men_are_only_made_by_the_barracks_and_only_lost_in_war() {
     let mut t = table(3);
     let mut before = accounted(&t.sim);
-    let most = GREAT as f32 * t.sim.rules.recruits * 2.0;
+    let most = GREAT as f32 * t.sim.rules.recruits * 2.5;
     for _ in 0..300 {
         let fallen = t.sim.powers.iter().filter(|p| p.fallen).count();
         t.day();

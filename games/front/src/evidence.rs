@@ -69,6 +69,18 @@ fn campaign(rules: &Arc<Rules>, seed: u64, styles: [Style; GREAT]) -> Result<Run
     })
 }
 
+/// The same, with the one Planner's arrows gathering nobody.
+fn blunted(rules: &Rules, jobs: &[(u64, [Style; GREAT])]) -> Vec<Run> {
+    par_map(jobs, &Budget::process(), |(seed, styles)| {
+        let seat = styles.iter().position(|s| *s == Style::Planner).unwrap_or(0);
+        campaign(&Arc::new(Rules { blunt: seat as f32 + 1.0, ..rules.clone() }), *seed, *styles)
+    })
+    .into_iter()
+    .flatten()
+    .flatten()
+    .collect()
+}
+
 fn all(rules: &Rules, jobs: &[(u64, [Style; GREAT])]) -> Vec<Run> {
     let rules = Arc::new(rules.clone());
     par_map(jobs, &Budget::process(), |(seed, styles)| campaign(&rules, *seed, *styles)).into_iter().flatten().flatten().collect()
@@ -234,9 +246,10 @@ fn e3(ask: &Ask) {
     println!("\nE3 what each mechanic is for: the Planner's seat against Hammer, Spear, Jackal, and the shape of the war");
     println!("  {:<34} {:>14} {:>10} {:>9} {:>9} {:>9} {:>7}", "rule changed", "planner wins", "standing", "cells", "attacks", "arrive", "falls");
     let many = (ask.seeds / 2).max(2);
-    let cases: [(&str, &[&str]); 7] = [
+    let cases: [(&str, &[&str]); 8] = [
         ("none", &[]),
-        ("arrows gather nobody", &["gather=0.9"]),
+        ("only its own arrows gather nobody", &[]),
+        ("no one's arrows gather anybody", &["gather=1"]),
         ("the staff sees no threats", &["answer=0"]),
         ("intelligence is perfect", &["fog=0"]),
         ("supply passes anywhere", &["road_cap=200", "hill_cap=200", "rail_cap=200"]),
@@ -251,7 +264,8 @@ fn e3(ask: &Ask) {
                 Err(e) => println!("  {name}: {e}"),
             }
         }
-        let runs = all(&rules, &seats(ask.from..ask.from + many, Style::Planner));
+        let jobs = seats(ask.from..ask.from + many, Style::Planner);
+        let runs = if name.starts_with("only") { blunted(&rules, &jobs) } else { all(&rules, &jobs) };
         let n = runs.len().max(1) as f32;
         let wins = runs.iter().filter(|r| r.winner == watched(r, Style::Planner)).count();
         let (m, ci) = mean(runs.iter().map(|r| get(&r.standing, watched(r, Style::Planner))));

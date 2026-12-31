@@ -124,7 +124,7 @@ pub fn ideas(sim: &Sim, p: u8, width: u8, reach: f32, fresh: bool) -> Vec<Idea> 
         let Some(tail) = tail(sim, p, from) else { continue };
         let mut stroke = way_home(sim, p, tail, from);
         stroke.push(land.latlon(at));
-        let bring = sim.rules.gather * 1.1;
+        let bring = sim.rules.gathers(p) * 1.1;
         let Ok(plan) = sim.plan(p, &stroke, width) else { continue };
         made.push(Idea {
             stroke,
@@ -309,7 +309,7 @@ impl Bot {
         // Halting what bleeds for nothing.
         for o in sim.ops.iter().filter(|o| o.power == p && o.phase == Phase::Rolling && self.style != Style::Random) {
             let age = sim.day - o.start;
-            if age > 25 && o.cost > 1.5 * o.toll + 1.0 && usize::from(o.tip) <= o.cross + 1 {
+            if age > if self.style == Style::Hammer { 45 } else { 25 } && o.cost > 1.5 * o.toll + 1.0 && usize::from(o.tip) <= o.cross + 1 {
                 out.push(Order::Halt { op: o.id });
             }
         }
@@ -325,7 +325,7 @@ impl Bot {
             }
             Style::Hammer => {
                 if running < 2 && own.shells > 25.0 && cold < 0.8 {
-                    self.best(ideas(sim, p, 5, 10.0, fresh), 1, 1.2, &|i| i.points * i.odds.min(2.5) / (5.0 + i.depth), out);
+                    self.best(ideas(sim, p, 4, 10.0, fresh), 1, 1.1, &|i| i.points * i.odds.min(2.5) / (5.0 + i.depth), out);
                 }
             }
             Style::Spear => {

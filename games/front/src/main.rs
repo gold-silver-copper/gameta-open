@@ -23,7 +23,7 @@ fn main() -> Result<(), String> {
         from: 1000,
         seeds: 24,
         only: None,
-        cases: 7,
+        cases: 8,
     };
     let (mut proof, mut told, mut rest) = (false, None, Vec::new());
     let mut args = std::mem::take(&mut launch.args).into_iter();

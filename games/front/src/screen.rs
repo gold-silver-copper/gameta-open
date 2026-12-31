@@ -722,7 +722,7 @@ fn card(f: &mut Front, ui: &mut Ui<Act>) {
     let full = (plan.spare / plan.need).min(1.0);
     let manned = format!("It wants {:.0} divisions; the tail can give {:.0}.", plan.need, plan.spare.min(plan.need));
     ui.write(b.take_top(21.0), &manned, 15.5, Face::Sans, if full < 0.6 { BAD } else { THEME.text }, Align::Left);
-    let bring = sim.rules.gather * full;
+    let bring = sim.rules.gathers(f.me) * full;
     let edge = bring / plan.faced.max(0.3);
     let faced = format!("Reports say {:.1} divisions a cell face it; it brings {bring:.1}. {}", plan.faced, match edge {
         e if e > 3.0 => "They are thin there.",

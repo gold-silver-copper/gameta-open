@@ -101,7 +101,7 @@ impl Sim {
             .filter(|i| lane.binary_search_by_key(&(*i as u16), |l| l.0).is_err())
             .map(|i| i as u16)
             .collect();
-        let need = f32::from(width) * self.rules.gather * 1.8;
+        let need = f32::from(width) * self.rules.gathers(p) * 1.8;
         let there: f32 = lane.iter().filter(|(i, a)| self.owner.at(usize::from(*i)) == p && usize::from(*a) <= cross).map(|(i, _)| self.mass.at(usize::from(*i))).sum();
         let spare: f32 = there + tail.iter().map(|i| (self.mass.at(usize::from(*i)) - 0.4 * self.want.at(usize::from(*i)).min(1.0)).max(0.0)).sum::<f32>();
         let rail = self.power(p).map_or(0.0, |w| get(&w.works, super::RAIL) / w.born.max(1.0));

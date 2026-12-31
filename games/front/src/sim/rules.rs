@@ -14,10 +14,15 @@ pub struct Rules {
     /// Divisions a cell an offensive gathers at its point. 1 is the ablation:
     /// an arrow then moves nobody.
     pub gather: f32,
+    /// The evidence's ablation: the seat (from 1) whose arrows gather nobody.
+    pub blunt: f32,
     /// A division of tanks counts so many times more in open country.
     pub tank: f32,
     /// Beyond so many divisions a cell, more of them add half.
     pub crowd: f32,
+    /// How much faster tanks are built each year than the year before: the
+    /// war begins in trenches and ends on tracks.
+    pub arms: f32,
     /// Losses a day for each unit of the other side's strength.
     pub blood: f32,
     /// Cells a day, on foot and on tracks, with no resistance.
@@ -70,9 +75,11 @@ impl Default for Rules {
             army: 130.0,
             armour: 12.0,
             gather: 7.0,
+            blunt: 0.0,
             tank: 3.0,
             crowd: 8.0,
-            blood: 0.022,
+            arms: 1.0,
+            blood: 0.017,
             march: 0.4,
             drive: 1.1,
             trench: 1.8,
@@ -90,10 +97,10 @@ impl Default for Rules {
             pride: 150.0,
             fog: 0.25,
             luck: 0.18,
-            recruits: 0.16,
+            recruits: 0.19,
             grief: 45.0,
-            fear: 1.4,
-            truce: 200.0,
+            fear: 1.24,
+            truce: 150.0,
             answer: 0.7,
             staff: 3.0,
             gift: 0.0,
@@ -102,6 +109,11 @@ impl Default for Rules {
 }
 
 impl Rules {
+    /// Divisions a cell that a power's offensives gather.
+    pub fn gathers(&self, p: u8) -> f32 {
+        if f32::from(p) + 1.0 == self.blunt { 1.0 } else { self.gather }
+    }
+
     /// The same rules with `name=value` changed.
     pub fn with(&self, change: &str) -> Result<Rules, String> {
         let (name, value) = change.split_once('=').ok_or_else(|| format!("{change}: want name=value"))?;
