@@ -61,6 +61,8 @@ pub struct Look {
     /// A flash brightens what is there and only a strong one goes white,
     /// instead of every flash washing towards white.
     pub flash_lifts: bool,
+    /// How dark the picture's corners are, 0 for not at all.
+    pub vignette: f32,
 }
 
 impl Default for Look {
@@ -69,6 +71,7 @@ impl Default for Look {
             flare_rays: [40.0, 7.0, 0.6],
             water: false,
             flash_lifts: false,
+            vignette: 0.45,
         }
     }
 }
@@ -77,8 +80,8 @@ impl Look {
     fn module(&self) -> String {
         let [a, b, c] = self.flare_rays;
         format!(
-            "const FLARE_RAYS: vec3<f32> = vec3<f32>({a:?}, {b:?}, {c:?});\nconst WATER: bool = {};\nconst FLASH_LIFTS: bool = {};\n",
-            self.water, self.flash_lifts
+            "const FLARE_RAYS: vec3<f32> = vec3<f32>({a:?}, {b:?}, {c:?});\nconst WATER: bool = {};\nconst FLASH_LIFTS: bool = {};\nconst VIGNETTE: f32 = {:?};\n",
+            self.water, self.flash_lifts, self.vignette
         )
     }
 }
@@ -421,7 +424,7 @@ fn max_hdr_samples(device: &wgpu::Device) -> u32 {
 
 impl Gpu {
     /// Wraps an already-opened [`gpu::Gpu`] for stage scenes and renderers.
-    pub(crate) fn from_gpu(raw: &gpu::Gpu) -> Gpu {
+    pub fn from_gpu(raw: &gpu::Gpu) -> Gpu {
         let max_samples = max_hdr_samples(&raw.device);
         Gpu::from_parts(raw.device.clone(), raw.queue.clone(), max_samples)
     }

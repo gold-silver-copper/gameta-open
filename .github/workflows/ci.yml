@@ -151,6 +151,8 @@ jobs:
                       saw_lock = True
                   elif f.startswith((".github/workflows/", ".config/")):
                       picked.update(["engine", "gunfight-sim", "gunfight-app", "apps-vau", "compose", "universe"])
+                  elif f.startswith("engine/board/"):
+                      picked.update(["engine", "strategy"])
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/compose/"):
@@ -303,7 +305,7 @@ jobs:
           case "${{ matrix.shard }}" in
             engine)
               cargo nextest run \
-                -p seed -p stage -p surf -p ui -p view -p window -p work -p gpu -p tui
+                -p seed -p stage -p surf -p ui -p view -p window -p work -p gpu -p tui -p board
               ;;
             audio)
               cargo nextest run \
