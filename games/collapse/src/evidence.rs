@@ -696,7 +696,7 @@ pub fn story(seed: u64, rules: &Rules) -> String {
                 let _ = write!(
                     out,
                     "{}{mark} {:.0}p {:.0}g {:.1}b  ",
-                    &seat.name(),
+                    seat.name(),
                     p.people(),
                     p.store[crate::sim::Good::Grain],
                     p.bronze

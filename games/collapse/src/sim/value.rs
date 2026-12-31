@@ -43,18 +43,24 @@ impl Ledger {
             made[Good::Grain] = w.harvest(s, sky);
             made
         });
-        for t in w.tablets.iter().filter(|t| t.sealed()) {
-            for giver in [t.from, t.to] {
-                if let Some(l) = t.gives(giver) {
-                    income[giver][l.good] -= f32::from(l.amount);
-                    income[t.other(giver)][l.good] += f32::from(l.amount) * 0.9;
-                }
-            }
-        }
-        Ledger {
+        let mut l = Ledger {
             needs,
             income,
             stock: Seats::from_fn(|s| w.palaces[s].store),
+        };
+        for t in w.tablets.iter().filter(|t| t.sealed()) {
+            l.enter(t);
+        }
+        l
+    }
+
+    /// Writes a promise into both courts' books, so that the next is weighed after it.
+    pub fn enter(&mut self, t: &super::Tablet) {
+        for giver in [t.from, t.to] {
+            if let Some(l) = t.gives(giver) {
+                self.income[giver][l.good] -= f32::from(l.amount);
+                self.income[t.other(giver)][l.good] += f32::from(l.amount) * 0.9;
+            }
         }
     }
 

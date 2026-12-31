@@ -342,7 +342,8 @@ impl World {
         for seat in Seat::ALL {
             let mut rng = self.rng(Salt::Plague, seat.index());
             let (starts, catches) = (rng.unit(), rng.unit());
-            if !self.palaces[seat].standing() || sick[seat] {
+            let p = &self.palaces[seat];
+            if !p.standing() || sick[seat] || p.spared > 0 {
                 continue;
             }
             let shut = |s: Seat| self.palaces[s].shut;
@@ -384,7 +385,7 @@ impl World {
         } else {
             1.08
         };
-        site.people * fields * rain * labour * tools * water * self.work(seat)
+        site.people * fields * r.fields * rain * labour * tools * water * self.work(seat)
     }
 
     /// How well a palace works: better the more it relies on others, unless they fail it; worse
@@ -727,6 +728,7 @@ impl World {
             let (die, leave, births, crowd, ration, spoil, granary) = (
                 r.die, r.leave, r.births, r.crowd, r.ration, r.spoil, r.granary,
             );
+            let immune = r.plague_immune as u8;
             let start = seat.site().people;
             let p = &mut self.palaces[seat];
             let people = p.people();
@@ -746,7 +748,11 @@ impl World {
             } else {
                 0.0
             };
+            if p.sick == 1 {
+                p.spared = immune;
+            }
             p.sick = p.sick.saturating_sub(1);
+            p.spared = p.spared.saturating_sub(1);
             let died = people * (hunger * die + sickness);
             let gone = if hunger > 0.06 {
                 people * hunger * leave
@@ -900,7 +906,7 @@ impl World {
 
     /// The strength of an army sent to a neighbour.
     pub fn army(&self, seat: Seat) -> f32 {
-        self.fighters(seat) * 1.1
+        self.fighters(seat) * self.rules.army
     }
 
     fn march(&mut self) {

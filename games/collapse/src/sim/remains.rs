@@ -79,17 +79,24 @@ impl World {
             Ground::LivedOn => 0.55,
         };
         let mut finds = Vec::new();
+        // A boast is worth less than a deed, and the second time it is said half as much again.
+        let mut carved: Vec<Deed> = Vec::new();
         for m in &p.monuments {
             let weight = match (m.deed, m.honest) {
                 (Deed::Ancestors, _) => r.find_stone,
-                (_, true) => r.find_deed * 1.25,
-                (_, false) => r.find_deed,
+                (_, true) => r.find_deed * 1.3,
+                (_, false) => r.find_deed * 0.7,
             };
+            let before = carved
+                .iter()
+                .filter(|d| **d == m.deed && m.deed != Deed::Ancestors);
+            let weight = before.fold(weight * stone, |w, _| w * 0.5);
+            carved.push(m.deed);
             finds.push(Find {
                 what: What::Stone(*m),
                 year: m.year,
                 whole: stone,
-                weight: weight * stone,
+                weight,
             });
         }
         if p.walls > 0 {

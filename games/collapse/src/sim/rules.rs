@@ -43,6 +43,8 @@ rules! {
     /// 1 adds the two planted faults to the legal orders (for the probe's own test).
     planted: 0.0,
 
+    /// All harvests.
+    fields: 1.0,
     copper_need: 0.4,
     tin_need: 0.2,
     finery_need: 0.12,
@@ -76,6 +78,8 @@ rules! {
     plague: 0.012,
     plague_spread: 0.3,
     plague_death: 0.07,
+    /// Years before a palace can catch it again.
+    plague_immune: 18.0,
 
     /// Share of people who fight, and how much more a people with nowhere to go does.
     fighters: 0.2,
@@ -84,6 +88,8 @@ rules! {
     /// How much stronger than the defence an attacker must be to burn a palace.
     burn: 1.3,
     brother_arms: 0.25,
+    /// The part of a palace's strength that it can send over the hills or the sea.
+    army: 0.8,
 
     /// Lost on the way for each palace passed, and for each of them in ruins.
     way: 0.03,

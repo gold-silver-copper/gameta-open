@@ -282,9 +282,10 @@ fn chores(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<Order> {
         }
     }
     let mut desk = w.desk(me).filter(|d| d.sealed()).count();
+    let mut l = l.clone();
     for d in w.desk(me) {
         let (other, writer) = (d.other(me), d.from == me);
-        let lean = w.leaning(l, me, other, &d.pact, writer);
+        let lean = w.leaning(&l, me, other, &d.pact, writer);
         if !d.sealed() {
             let liked = match d.pact {
                 Pact::Brothers => lean + 0.5 * (t.brothers - 0.5) > 0.2,
@@ -292,11 +293,12 @@ fn chores(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<Order> {
             };
             if !writer && liked && desk < super::DESK {
                 orders.push(Order::Seal { tablet: d.id });
+                l.enter(d);
                 desk += 1;
             }
         } else if !d.fired() {
             // An agreed wet tablet is already in the ledger; what counts is losing it.
-            let keeps = -w.without(l, me, d);
+            let keeps = -w.without(&l, me, d);
             let asked = *d.asked.side(!writer);
             if asked
                 && !*d.asked.side(writer)
@@ -432,9 +434,10 @@ fn ideas(w: &World, l: &Ledger, me: Seat, t: Traits) -> Vec<(f32, Order)> {
     let gold = p.store[Good::Finery];
     if p.quarry > 0 && gold >= RAISE_COST {
         let deed = deed(w, me);
-        let honest = if w.is_true(me, deed) { 0.4 } else { 0.0 };
+        let honest = if w.is_true(me, deed) { 0.4 } else { -0.5 };
+        let again = p.monuments.iter().filter(|m| m.deed == deed).count() as f32;
         ideas.push((
-            t.stone * (0.9 + honest + 0.03 * gold),
+            t.stone * (0.9 + honest + 0.03 * gold - 0.6 * again),
             Order::Raise { deed },
         ));
     }

@@ -265,6 +265,8 @@ pub struct Palace {
     pub supplied: f32,
     /// Years of plague left.
     pub sick: u8,
+    /// Years in which those who came through it do not catch it again.
+    pub spared: u8,
     pub fate: Option<(u16, Fate)>,
     pub rationing: bool,
     pub shut: bool,
@@ -591,6 +593,7 @@ impl World {
                 reliance: 0.0,
                 supplied: 1.0,
                 sick: 0,
+                spared: 0,
                 fate: None,
                 rationing: false,
                 shut: false,
@@ -1029,9 +1032,11 @@ impl World {
 
     /// Whether two courts have sealed a brotherhood.
     pub fn brothers(&self, a: Seat, b: Seat) -> bool {
-        self.tablets
-            .iter()
-            .any(|t| t.pact == Pact::Brothers && t.has(a) && t.has(b))
+        a != b
+            && self
+                .tablets
+                .iter()
+                .any(|t| t.pact == Pact::Brothers && t.has(a) && t.has(b))
     }
 
     /// Whether the river reaches `down` past this palace, this year.
@@ -1055,7 +1060,7 @@ impl World {
 
 /// Finery spent on calming a province, and on a monument.
 pub const SOOTHE_COST: f32 = 2.0;
-pub const RAISE_COST: f32 = 5.0;
+pub const RAISE_COST: f32 = 6.0;
 pub const MOST_WALLS: u8 = 9;
 
 impl Tablet {
