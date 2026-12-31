@@ -5,4 +5,3 @@ mouse tap left
 frames 60
 shot 2-desk
 status
-quit

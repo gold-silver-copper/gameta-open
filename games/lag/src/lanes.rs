@@ -709,12 +709,12 @@ mod tests {
         }
     }
 
-    /// Ships keep to the water, but for harbours, the canal at Suez and the
-    /// channels of the Strait of Magellan.
+    /// Ships keep to the water, but for harbours, the canals at Suez
+    /// and Kiel, and the channels of the Strait of Magellan.
     #[test]
     fn sea_lanes_stay_at_sea() {
         let mut dry = Vec::new();
-        let narrow = |p| ["Suez", "Punta Arenas"].contains(&atlas().site(p).name);
+        let narrow = |p| ["Suez", "St Petersburg", "Punta Arenas"].contains(&atlas().site(p).name);
         for s in atlas().seas.iter().filter(|s| !narrow(s.a) && !narrow(s.b)) {
             let points: Vec<Point> = (2..99)
                 .map(|i| along(s.a, s.b, f64::from(i) / 100.0))

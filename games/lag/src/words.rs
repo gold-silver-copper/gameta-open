@@ -249,7 +249,7 @@ pub fn news(d: &Dispatch) -> (String, String) {
         News::Answer { found: f, .. } => ("An inquiry is answered".into(), found(f).into()),
         News::Grant(n) => (
             "The year's vote".into(),
-            format!("Parliament and treasury allow £{n}00,000."),
+            format!("The treasury allows us £{n}, in hundred thousands."),
         ),
         News::Caught { by, .. } => (
             format!("{} is caught cutting cables", by.name()),

@@ -245,11 +245,8 @@ impl Bot {
             .unwrap_or(0);
         let p = odds(ours * 10, most);
         match self.style {
-            // What is reported and not seen is discounted by one who has asked.
-            Style::Sceptic if ours >= known && p > 420 => Resolve::Stand,
-            Style::Sceptic => Resolve::UnlessSeen,
-            Style::Fox if known == 0 => Resolve::Stand,
-            Style::Fox => Resolve::UnlessTold,
+            // His letters are clean of rumour, so he may trust what they say.
+            Style::Sceptic if ours >= known && p > 550 => Resolve::Stand,
             Style::Wire if p > 560 => Resolve::Stand,
             Style::Wire if p < 300 => Resolve::GiveWay,
             Style::Mahan if p > 600 => Resolve::Stand,

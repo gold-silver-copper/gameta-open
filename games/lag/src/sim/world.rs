@@ -1966,7 +1966,13 @@ impl World {
         self.sail();
         self.chance();
         for i in 0..self.trials.len() {
-            let Some(t) = self.trials.get(i).cloned() else {
+            let now = self.now;
+            let Some(t) = self
+                .trials
+                .get(i)
+                .filter(|t| t.opens == now || t.case.deadline == now)
+                .cloned()
+            else {
                 continue;
             };
             if t.opens == self.now

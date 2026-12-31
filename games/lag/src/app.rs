@@ -7,6 +7,8 @@ mod chart;
 mod ending;
 mod panels;
 mod teach;
+#[cfg(test)]
+mod tests;
 
 use crate::sim::atlas::{Fleet, Kind, Medium, Place, Power, atlas};
 use crate::sim::desk::{Desk, News};
