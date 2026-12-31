@@ -452,11 +452,11 @@ fn early(plan: &Plan, out: &mut String) {
 
 /// Futures each option is tried in. The best is chosen on half of them and judged on the rest,
 /// so that luck in choosing is not counted as worth.
-const FUTURES: u64 = 16;
+const FUTURES: u64 = 48;
 
 /// What one decision was worth.
 struct Choice {
-    /// Kind of each option, and its gain over giving no paid order, in the half that judges.
+    /// Kind of each option, and its gain over the court's usual answers and no paid order, in the half that judges.
     options: Vec<(&'static str, f32)>,
     /// The option the other half picks.
     best: usize,
@@ -474,6 +474,15 @@ fn choice(seed: u64, rules: &Rules) -> Option<Choice> {
     while w.year < year {
         bots::year(&mut w, &company, None);
     }
+    // Half of the moments are ordinary; for the other half trouble is waited for.
+    let troubled = |w: &World| {
+        w.forecast(seat).hunger > 0.05 || w.bands.iter().any(|b| b.to == seat && b.people() > 0.5)
+    };
+    if seed.is_multiple_of(2) {
+        while w.year < year + 25 && !w.done() && !troubled(&w) {
+            bots::year(&mut w, &company, None);
+        }
+    }
     if !w.palaces[seat].standing() {
         return None;
     }
@@ -490,14 +499,27 @@ fn choice(seed: u64, rules: &Rules) -> Option<Choice> {
     rng.shuffle(&mut menu);
     for order in usual.iter().chain(&menu) {
         let same = |o: &Order| o.kind() == order.kind();
-        if (seen.cost(order) > 0 || matches!(order, Order::Planted(_))) && !options.iter().any(same)
-        {
+        let heavy = matches!(
+            order,
+            Order::Planted(_)
+                | Order::Answer { .. }
+                | Order::Withhold { .. }
+                | Order::Ration(_)
+                | Order::Break { .. }
+        );
+        if (seen.cost(order) > 0 || heavy) && !options.iter().any(same) {
             options.push(*order);
         }
     }
     let end = |extra: Option<Order>, future: u64| {
         let mut w = w.with_future(future);
-        let orders = free.iter().copied().chain(extra).collect();
+        // A forced answer takes the place of the usual one to the same question.
+        let other = |o: &Order| match (o, extra) {
+            (Order::Answer { band: a, .. }, Some(Order::Answer { band: b, .. })) => *a != b,
+            (Order::Ration(_), Some(Order::Ration(_))) => false,
+            _ => true,
+        };
+        let orders = free.iter().copied().filter(other).chain(extra).collect();
         bots::year(&mut w, &company, Some((seat, orders)));
         play(w, &company, |_| {}).score(seat).legacy()
     };
@@ -584,7 +606,7 @@ fn probe(plan: &Plan, out: &mut String) {
     let decisions = plan.seeds;
     let _ = writeln!(
         out,
-        "\nE6  {decisions} moments; one paid order of each kind forced once, in {FUTURES} shared futures; best chosen on half, judged on the other half."
+        "\nE6  {decisions} moments; one order of each kind forced once, in {FUTURES} shared futures; best chosen on half, judged on the other half."
     );
     let mut planted = plan.rules.clone();
     planted.planted = 1.0;

@@ -32,8 +32,8 @@ rules! {
     /// Years a campaign lasts: 1250 to 1150 BC.
     years: 100.0,
     /// Presses of the seal a year, and how many a court can save up.
-    seals: 2.0,
-    seals_kept: 4.0,
+    seals: 1.0,
+    seals_kept: 3.0,
     /// Years a tablet runs.
     term: 20.0,
     /// 0 makes every palace able to live alone (for the ablation).
@@ -69,13 +69,13 @@ rules! {
     /// Years a fired promise must be kept to be history.
     history: 14.0,
     /// Of the people with no food in a year, how many die and how many leave.
-    die: 0.35,
-    leave: 0.4,
+    die: 0.22,
+    leave: 0.65,
     ration: 0.2,
     /// Anger in every province for a year of half rations, for a year with no bread at all, and for
     /// one without finery.
     ration_anger: 0.025,
-    hunger_anger: 0.7,
+    hunger_anger: 0.38,
     poor_anger: 0.02,
 
     /// The century dries by this much, and ordinary years differ by this much.
@@ -92,10 +92,10 @@ rules! {
 
     /// Share of people who fight, and how much more a people with nowhere to go does.
     fighters: 0.2,
-    desperate: 1.5,
-    wall: 0.13,
+    desperate: 4.0,
+    wall: 0.3,
     /// How much stronger than the defence an attacker must be to burn a palace.
-    burn: 1.3,
+    burn: 1.2,
     brother_arms: 0.25,
     /// The part of a palace's strength that it can send over the hills or the sea.
     army: 0.8,

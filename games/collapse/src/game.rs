@@ -590,6 +590,10 @@ pub struct Game {
     can_continue: bool,
     now: f64,
     dug: usize,
+    /// What the whole world hears of: two lines, and when.
+    banner: Option<(String, String, f64)>,
+    /// The chosen palace is behind a page: the camera should bring it out.
+    hidden: Option<Seat>,
 }
 
 /// Each court's colour on the map.
@@ -608,14 +612,18 @@ pub fn colour(s: Seat) -> u32 {
     }
 }
 
+/// Where the camera looks under the title (all ten palaces beside the page), and in play.
+const TITLE: (f64, f64, f64) = (34.5, 26.5, 3.4);
+const PLAY: (f64, f64, f64) = (34.0, 33.6, 3.5);
+
 /// The window, the camera and the clay it is all pressed in.
 pub fn setup(tour: &'static str) -> Setup {
-    let mut view = Side::new(Projection::Lambert, 35.0, 32.5);
-    view.zoom = 3.55;
+    let mut view = Side::new(Projection::Lambert, TITLE.0, TITLE.1);
+    view.zoom = TITLE.2;
     Setup {
         view,
         zoom: [2.8, 6.0],
-        bounds: Some([42.0, 28.0, 19.0, 46.0]),
+        bounds: Some([42.0, 26.0, 15.0, 48.0]),
         close: Some([46.0, 24.0, 12.0, 54.0]),
         ticks: TICKS,
         style: Style::CLAY,
@@ -627,14 +635,18 @@ pub fn setup(tour: &'static str) -> Setup {
 
 /// Land within reach of each palace, as the crow flies: a picture, not a border anybody drew.
 fn realms() -> RegionMap {
-    RegionMap::of(BOUNDS, [330, 170], |lat, lon| {
+    RegionMap::of(BOUNDS, [640, 330], |lat, lon| {
         if !earth::is_land(lat, lon) {
             return 0;
         }
+        // Hills and the lie of the land bend the edge; nobody ever drew one.
+        let (a, b) = (lat as f32, lon as f32);
+        let bend = 0.14 * ((a * 1.9).sin() + (b * 1.6 + a).sin() + (b * 3.1 - a * 2.3).cos());
+        let high = f64::from(earth::elevation(lat, lon).max(0)) / 6000.0;
         let far = |s: Seat| {
             let site = s.site();
-            earth::distance_km((lat, lon), (site.lat, site.lon))
-                / (150.0 + 11.0 * f64::from(site.people))
+            let km = earth::distance_km((lat, lon), (site.lat, site.lon));
+            km / (165.0 + 11.0 * f64::from(site.people)) * (1.0 + f64::from(bend)) + high
         };
         let nearest = Seat::ALL
             .into_iter()
@@ -667,6 +679,8 @@ impl Game {
                 || !slots().list().is_empty(),
             now: 0.0,
             dug: 0,
+            banner: None,
+            hidden: None,
         }
     }
 
@@ -737,6 +751,35 @@ impl Game {
     fn end_year(&mut self) {
         let news = self.c.end_year(self.now);
         self.stale = true;
+        let year = self.c.world.year_bc() + 1;
+        let me = self.c.me;
+        self.banner = news
+            .iter()
+            .filter_map(|e| {
+                let at = if let News::Burned(at, _) | News::Abandoned(at) = e {
+                    *at
+                } else {
+                    return None;
+                };
+                let name = if at == me {
+                    "Your palace".to_string()
+                } else {
+                    at.name().to_string()
+                };
+                let (what, why) = match e {
+                    News::Burned(_, by) => (
+                        "burned",
+                        format!("{year} BC. The people of {} were at the gate.", by.name()),
+                    ),
+                    _ => (
+                        "was left empty",
+                        format!("{year} BC. Those who could still walk have gone."),
+                    ),
+                };
+                Some((format!("{name} {what}"), why, self.now))
+            })
+            .next_back()
+            .or(self.banner.take());
         if let Some(s) = &mut self.sound {
             if news
                 .iter()
@@ -770,16 +813,19 @@ impl Game {
             Act::Start => {
                 self.c = Campaign::new(self.seed, self.pick);
                 self.stage = Stage::Play;
-                let site = self.pick.site();
-                cx.fly(site.lat - 1.0, site.lon - 1.5, 3.9);
+                cx.fly(PLAY.0, PLAY.1, PLAY.2);
             }
-            Act::Continue => self.load(true),
+            Act::Continue => {
+                self.load(true);
+                cx.fly(PLAY.0, PLAY.1, PLAY.2);
+            }
             Act::Save => self.save(),
             Act::Load => self.load(false),
             Act::Title => {
                 self.seed = seed::next_seed(self.seed);
                 self.stage = Stage::Title;
                 self.can_continue = false;
+                cx.fly(TITLE.0, TITLE.1, TITLE.2);
             }
             Act::Help => self.help = !self.help,
             Act::Speed(s) => {
@@ -961,6 +1007,10 @@ impl Board for Game {
 
     fn frame(&mut self, cx: &mut Cx<'_>, dt: f32) {
         self.now = cx.time;
+        if let Some(s) = self.hidden.take() {
+            let site = s.site();
+            cx.fly(site.lat - 4.2, site.lon + 0.8, PLAY.2);
+        }
         self.held = cx.input.held(Button::Mouse(MouseButton::Left));
         if std::mem::take(&mut self.stale) {
             cx.feed("tablets", Feed::Lines(Arc::new(self.lines())));

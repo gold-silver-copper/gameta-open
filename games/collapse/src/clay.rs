@@ -77,13 +77,13 @@ pub fn slab(p: &mut Paint, r: Rect, l: Look) {
 pub fn wedge(p: &mut Paint, [x, y]: [f32; 2], [dx, dy]: [f32; 2], l: Look) {
     let long = (dx * dx + dy * dy).sqrt().max(0.01);
     let (ux, uy) = (dx / long, dy / long);
-    let half = long * 0.3;
+    let half = (long * 0.3).clamp(2.2, 6.0);
     let dark = if l.fired > 0.5 {
         rgba(0x5a2208, 0.9)
     } else {
-        rgba(0x24110a, 0.85)
+        rgba(0x1a0a05, 0.95)
     };
-    let light = rgba(0xffe8c8, 0.28);
+    let light = rgba(0xffe8c8, 0.5);
     let head = |k: f32| {
         [
             [x - uy * half + k, y + ux * half + k],
@@ -93,43 +93,33 @@ pub fn wedge(p: &mut Paint, [x, y]: [f32; 2], [dx, dy]: [f32; 2], l: Look) {
     };
     p.poly(&head(0.9), light);
     p.poly(&head(0.0), dark);
-    p.line([x, y], [x + dx, y + dy], (long * 0.09).max(1.0), dark);
+    p.line([x, y], [x + dx, y + dy], (long * 0.1).max(1.7), dark);
 }
 
-/// `n` as Babylonian scribes wrote it: a corner for each ten, an upright for each one. Its width.
+/// `n` as Babylonian scribes wrote it: a corner for each ten, an upright for each one, stacked in
+/// threes. Its width.
 pub fn number(p: &mut Paint, [x, y]: [f32; 2], n: u8, size: f32, l: Look) -> f32 {
     let mut at = x;
-    for k in 0..n / 10 {
-        let up = f32::from(k % 3) * size * 0.3;
-        wedge(
-            p,
-            [at + size * 0.45, y + size * 0.2 + up],
-            [-size * 0.34, size * 0.12],
-            l,
-        );
-        wedge(
-            p,
-            [at + size * 0.45, y + size * 0.42 + up],
-            [-size * 0.34, -size * 0.12],
-            l,
-        );
-        if k % 3 == 2 || k + 1 == n / 10 {
-            at += size * 0.55;
+    let tens = n / 10;
+    let step = size * 0.4;
+    for k in 0..tens {
+        let mid = [at + step * 0.2, y + size * 0.5];
+        for turn in [-1.0, 1.0] {
+            let tip = [step * 0.75, turn * size * 0.36];
+            wedge(p, mid, tip, l);
         }
+        at += step;
     }
-    for k in 0..n % 10 {
+    let ones = n % 10;
+    let rows = ones.div_ceil(3).max(1);
+    let tall = size / f32::from(rows);
+    let wide = size * 0.36;
+    for k in 0..ones {
         let (column, row) = (f32::from(k % 3), f32::from(k / 3));
-        wedge(
-            p,
-            [
-                at + (column + 0.5) * size * 0.27,
-                y + row * size * 0.36 + size * 0.06,
-            ],
-            [0.0, size * 0.3],
-            l,
-        );
+        let from = [at + (column + 0.5) * wide, y + row * tall + tall * 0.12];
+        wedge(p, from, [0.0, tall * 0.8], l);
     }
-    at + f32::from((n % 10).min(3)) * size * 0.27 - x
+    at + f32::from(ones.min(3)) * wide - x
 }
 
 /// A line that looks written, the same for the same `seed`.

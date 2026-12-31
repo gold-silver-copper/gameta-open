@@ -215,8 +215,8 @@ pub fn telling(w: &World, me: Seat, find: &Find) -> Telling {
     match &find.what {
         What::Stone(m) => match (m.deed, m.honest) {
             (Deed::Ancestors, _) => t(
-                "A worn stela".into(),
-                "The founder of the dynasty, probably.".into(),
+                "Worn stelae".into(),
+                "The founders of the dynasty, probably.".into(),
                 "Older than your reign. Nobody at your court could read it either.".into(),
                 true,
             ),
@@ -326,20 +326,32 @@ pub fn telling(w: &World, me: Seat, find: &Find) -> Telling {
     }
 }
 
+/// What each measure must reach for a century to be called well spent.
+pub const ENOUGH: f32 = 55.0;
+
 /// The last page: what the two measures say together.
-pub fn verdict(lived: f32, remembered: f32) -> (&'static str, &'static str) {
-    match (lived >= 45.0, remembered >= 45.0) {
-        (true, true) => (
+pub fn verdict(lived: f32, remembered: f32, ground: Ground) -> (&'static str, &'static str) {
+    let stood = ground == Ground::LivedOn;
+    match (lived >= ENOUGH, remembered >= ENOUGH) {
+        (true, true) if stood => (
             "Remembered by the living",
-            "Your people went on, and somebody can still read who they were.",
+            "Your people never left, and somebody can still read who they were.",
         ),
-        (true, false) => (
+        (true, true) => (
+            "The palace fell; the people did not",
+            "They went on elsewhere, and the ruins still say who they were.",
+        ),
+        (true, false) if stood => (
             "The happy have no history",
             "They lived, and forgot, and were built over. No one will know how near it was.",
         ),
+        (true, false) => (
+            "Somebody's grandmother",
+            "They live on in other people's towns, under other people's names.",
+        ),
         (false, true) => (
             "A name in a museum",
-            "The case is well lit. The people it speaks of had no grandchildren.",
+            "The case is well lit. Few of the people it speaks of had grandchildren.",
         ),
         (false, false) => ("Dust", "A mound that a road was cut through."),
     }
@@ -384,6 +396,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn every_ending_is_told_apart() {
+        let mut names: Vec<&str> = Vec::new();
+        for ground in [Ground::LivedOn, Ground::Burned] {
+            for (l, r) in [(80.0, 80.0), (80.0, 20.0), (20.0, 80.0), (20.0, 20.0)] {
+                names.push(verdict(l, r, ground).0);
+            }
+        }
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), 6);
     }
 
     #[test]

@@ -143,7 +143,7 @@ impl World {
             }
             let take = Load {
                 good: want,
-                amount: amount as u8,
+                amount: (amount + 0.6).min(spare) as u8,
             };
             for pay in Good::ALL {
                 let water = pay == Good::Water;
