@@ -1965,8 +1965,7 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 name = "lag"
 version = "0.1.0"
 dependencies = [
- "ab_glyph",
- "bytemuck",
+ "board",
  "compose",
  "glam",
  "gpu",
@@ -1975,10 +1974,7 @@ dependencies = [
  "serde_json",
  "stage",
  "synth",
- "ui",
- "wgpu",
  "window",
- "winit",
  "work",
 ]
 

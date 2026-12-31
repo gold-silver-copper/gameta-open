@@ -1039,6 +1039,7 @@ impl World {
             received: now,
             from,
             news,
+            ours: deltas[me],
         });
     }
 
@@ -1081,6 +1082,7 @@ impl World {
             received: now,
             from: l.at,
             news,
+            ours: 0,
         });
     }
 
@@ -1838,6 +1840,7 @@ impl World {
                 received: now,
                 from: a.capital(p),
                 news: News::Grant(price::YEAR),
+                ours: 0,
             });
             d.catch_up(&self.owners, &self.rights);
         }

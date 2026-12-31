@@ -159,6 +159,8 @@ pub struct Dispatch {
     pub received: u32,
     pub from: Place,
     pub news: News,
+    /// What it did to our own standing.
+    pub ours: i32,
 }
 
 /// A quarrel as announced. Public, once the news has come.
