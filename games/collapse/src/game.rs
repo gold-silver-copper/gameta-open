@@ -13,8 +13,11 @@ use crate::sim::{
 };
 use crate::sound::Sound;
 use crate::words;
-use board::{Board, Borders, Cx, Event, Map, Now, Region, RegionMap, Regions, Ui, earth, shown};
-use engine::geo::{Feed, lines::Line};
+use board::{
+    Board, Borders, Cx, Event, Map, Now, Region, RegionMap, Regions, Setup, Style, Theme, Ui,
+    earth, shown,
+};
+use engine::geo::{Feed, Projection, Side, lines::Line};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -602,6 +605,23 @@ pub fn colour(s: Seat) -> u32 {
         Seat::Ashur => 0x4a5560,
         Seat::Babylon => 0x1f4e8c,
         Seat::Knossos => 0xb5476a,
+    }
+}
+
+/// The window, the camera and the clay it is all pressed in.
+pub fn setup(tour: &'static str) -> Setup {
+    let mut view = Side::new(Projection::Lambert, 35.0, 32.5);
+    view.zoom = 3.55;
+    Setup {
+        view,
+        zoom: [2.8, 6.0],
+        bounds: Some([42.0, 28.0, 19.0, 46.0]),
+        close: Some([46.0, 24.0, 12.0, 54.0]),
+        ticks: TICKS,
+        style: Style::CLAY,
+        theme: Theme::CLAY,
+        tour,
+        ..Setup::new("collapse", "COLLAPSE")
     }
 }
 

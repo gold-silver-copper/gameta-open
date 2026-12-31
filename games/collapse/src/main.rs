@@ -3,11 +3,9 @@
 //! show; `--seeds N`, `--first N`, `--parts 1,2`, `--set rule=value` change what is
 //! measured, and `--story SEED` tells one century instead.
 
-use board::{Setup, Style, Theme};
 use collapse::evidence::{Plan, report, story};
-use collapse::game::{Game, TICKS};
+use collapse::game::{Game, setup};
 use collapse::sim::Rules;
-use engine::geo::{Projection, Side};
 use window::{Launch, Seeded};
 
 fn evidence(args: &[String]) -> Result<(), String> {
@@ -109,18 +107,5 @@ fn main() -> Result<(), String> {
     let tour = format!(
         "{TOUR}{years}frames 60\nstatus\nshot 8-crisis\n{years}{years}frames 30\nstatus\nshot 9-dig\ncursor #Dig_out_the_rest\nmouse tap left\nframes 20\nshot 10-found\ncursor #Close_the_dig:_what_was_it_worth?\nmouse tap left\nframes 6\nshot 11-verdict\nstatus\n"
     );
-    let mut view = Side::new(Projection::Lambert, 35.0, 32.5);
-    view.zoom = 3.55;
-    let setup = Setup {
-        view,
-        zoom: [2.8, 6.0],
-        bounds: Some([42.0, 28.0, 19.0, 46.0]),
-        close: Some([46.0, 24.0, 12.0, 54.0]),
-        ticks: TICKS,
-        style: Style::CLAY,
-        theme: Theme::CLAY,
-        tour: tour.leak(),
-        ..Setup::new("collapse", "COLLAPSE")
-    };
-    board::run(setup, &launch, || Ok(Game::new(seed)))
+    board::run(setup(tour.leak()), &launch, || Ok(Game::new(seed)))
 }
