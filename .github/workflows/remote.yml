@@ -23,7 +23,7 @@ on:
         required: false
         default: ""
       bin:
-        description: "mode=run: the binary of the (one) package to run (e.g. 'cellist'), or 'example:NAME' for one of its examples"
+        description: "mode=run: the binary of the (one) package to run (e.g. 'cellist'), or 'example:NAME' for one of its examples; mode=release-build: 'example:NAME' builds that example alone"
         required: false
         default: ""
       args:
@@ -132,8 +132,16 @@ jobs:
               cargo check --all-targets "${pkg_args[@]}"
               ;;
             release-build)
-              cargo build --locked --release "${pkg_args[@]}"
               mkdir -p out
+              case "$BIN" in
+                example:*)
+                  cargo build --locked --release "${pkg_args[@]}" --example "${BIN#example:}"
+                  cp "target/release/examples/${BIN#example:}" out/
+                  ;;
+                *)
+                  cargo build --locked --release "${pkg_args[@]}"
+                  ;;
+              esac
               find target/release -maxdepth 1 -type f -executable -exec cp {} out/ \;
               ls -l out
               ;;
