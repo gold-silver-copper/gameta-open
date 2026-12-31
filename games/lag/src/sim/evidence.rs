@@ -299,6 +299,26 @@ fn dominated(r: &Reading) -> bool {
     r.best.iter().any(|b| *b as f64 / live > 0.85)
 }
 
+/// TUNING: only the matrix and the mixed tables.
+pub fn quick(first: u64, games: usize) -> String {
+    let mut out = String::new();
+    matrix("E2", first, games, Rules::default(), &mut out);
+    differences(first, games * 4, &mut out);
+    prophets(first, games * 6, &mut out);
+    let seeds: Vec<u64> = (0..games as u64 / 2).map(|i| first + i).collect();
+    let v: Vec<Probe> = many(&seeds, |s| words(*s, Rules::default()))
+        .into_iter()
+        .flatten()
+        .collect();
+    pages(
+        "words",
+        &["Stand", "Seen", "Told", "Give way"],
+        &read(&v),
+        &mut out,
+    );
+    out
+}
+
 /// The whole report. `games` is the number for each pair of styles.
 pub fn report(first: u64, games: usize) -> String {
     let mut out = String::new();

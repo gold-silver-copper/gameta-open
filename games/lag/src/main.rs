@@ -19,6 +19,11 @@ fn main() -> Result<(), String> {
         );
         return Ok(());
     }
+    if args.first().is_some_and(|a| a == "--quick") {
+        let n = |i: usize, or: u64| args.get(i).and_then(|s| s.parse().ok()).unwrap_or(or);
+        println!("{}", evidence::quick(n(2, 0), n(1, 48) as usize));
+        return Ok(());
+    }
     let launch = Launch::from_env(Seeded::Yes)?;
     let seed = match launch.seed::<u64>()? {
         Some(s) => s,

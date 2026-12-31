@@ -1631,7 +1631,11 @@ pub fn year(app: &App, ui: &mut Ui<Act>) {
     small(
         ui,
         foot,
-        &format!("The treasury votes £{}. We have £{}.", price::YEAR, d.money),
+        &format!(
+            "The treasury votes £{}. We have £{}.",
+            price::vote(d.me),
+            d.money
+        ),
         t.accent,
     );
 }

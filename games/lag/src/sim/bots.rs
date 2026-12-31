@@ -4,7 +4,7 @@
 use super::atlas::{Fleet, Kind, Place, Power, atlas};
 use super::desk::{Case, Desk, Found, Reach, Source};
 use super::orders::{Channel, Mark, Order, Page, Story};
-use super::rules::{DAY, IN_TIME, MAX_STRENGTH, Resolve, SEASON, odds, price, value, year};
+use super::rules::{DAY, IN_TIME, MAX_STRENGTH, Resolve, SEASON, knob, odds, price, value, year};
 use super::world::WIRELESS_YEAR;
 use seed::Rng;
 use serde::{Deserialize, Serialize};
@@ -65,34 +65,28 @@ impl Style {
     }
 
     fn nature(self) -> Nature {
-        let even = Nature {
-            margin: 10,
-            spread: 0,
-            early: 40,
-            quiet: false,
-            sail_with: Resolve::UnlessTold,
-            decide: true,
+        let k = |n: &str, or: i32| knob(&format!("{}.{n}", self.name()), or);
+        let base = match self {
+            Style::Mahan => (14, -2, 40, 30, 1),
+            Style::Wire => (10, 0, 14, 50, 3),
+            Style::Fox => (6, 2, 40, 100, 6),
+            Style::Nelson => (10, 1, 200, 0, 1),
+            Style::Sceptic => (10, 0, 40, 30, 5),
+            _ => (10, 0, 40, 50, 3),
         };
-        match self {
-            Style::Mahan => Nature {
-                margin: 14,
-                spread: -2,
-                ..even
+        Nature {
+            margin: k("margin", base.0),
+            spread: k("spread", base.1),
+            early: k("early", base.2),
+            lies: k("lies", base.3),
+            keep: k("keep", base.4),
+            quiet: false,
+            sail_with: if self == Style::Nelson {
+                Resolve::UnlessSeen
+            } else {
+                Resolve::UnlessTold
             },
-            Style::Wire => Nature { early: 6, ..even },
-            Style::Fox => Nature {
-                margin: 6,
-                spread: 2,
-                ..even
-            },
-            Style::Nelson => Nature {
-                spread: 1,
-                early: 200,
-                sail_with: Resolve::UnlessSeen,
-                decide: false,
-                ..even
-            },
-            _ => even,
+            decide: self != Style::Nelson,
         }
     }
 }
@@ -108,6 +102,10 @@ struct Nature {
     sail_with: Resolve,
     /// Whether the capital sends a last word before the day.
     decide: bool,
+    /// Percent of the quarrels it lies about.
+    lies: i32,
+    /// Money kept back for the season's small expenses.
+    keep: i32,
 }
 
 /// A bot and what it remembers doing.
@@ -156,31 +154,29 @@ impl Bot {
         if self.style == Style::Raider {
             raid(desk, &mut out);
         }
-        if self.style == Style::Fox {
-            self.lie(desk, &mut out);
-        }
+        self.lie(desk, rng, &mut out);
         out
     }
 
     /// The year's money.
     fn spend(&mut self, desk: &Desk, out: &mut Vec<Order>) {
+        let keep = self.style.nature().keep;
         let mut money = desk.money;
         let mut buy = |cost: i32, order: Order| {
             if money >= cost {
-                money -= cost;
+                money -= if matches!(order, Order::BuyShip(_)) {
+                    cost - keep
+                } else {
+                    cost
+                };
                 out.push(order);
                 true
             } else {
                 false
             }
         };
-        let keep = match self.style {
-            Style::Fox => 6,
-            Style::Sceptic => 4,
-            _ => 1,
-        };
         if self.style == Style::Wire {
-            for wire in ears(desk).into_iter().take(1) {
+            for wire in ears(desk).into_iter().take(knob("ears", 1) as usize) {
                 buy(price::LISTEN, Order::BuyListening { wire });
             }
             if year(desk.season) >= WIRELESS_YEAR
@@ -200,7 +196,7 @@ impl Bot {
             fleets.reverse();
         }
         for f in fleets.iter().filter(|f| f.strength < MAX_STRENGTH - 1) {
-            if !buy(price::SHIP + keep, Order::BuyShip(f.fleet)) {
+            if !buy(knob("ship", price::SHIP) + keep, Order::BuyShip(f.fleet)) {
                 break;
             }
         }
@@ -332,7 +328,7 @@ impl Bot {
     }
 
     /// One good story for each quarrel where we are weaker than we would like.
-    fn lie(&mut self, desk: &Desk, out: &mut Vec<Order>) {
+    fn lie(&mut self, desk: &Desk, rng: &mut Rng, out: &mut Vec<Order>) {
         let mut money = desk.money;
         for case in desk.open_cases() {
             let place = Desk::case_place(case);
@@ -352,6 +348,10 @@ impl Bot {
                 .filter(|f| f.bound() != place && f.strength > 0)
                 .max_by_key(|f| f.strength);
             let Some(g) = ghost else { continue };
+            if rng.below(100) as i32 >= self.style.nature().lies {
+                self.planted.push((desk.season, case.quarrel));
+                continue;
+            }
             let from = atlas()
                 .seas
                 .iter()
@@ -463,7 +463,10 @@ fn doubt(desk: &Desk, out: &mut Vec<Order>) {
 
 /// Fall on a rival's station that looks asleep, when somebody strong is free.
 fn raid(desk: &Desk, out: &mut Vec<Order>) {
-    if desk.fleets.iter().any(|f| f.last_page().descend) || desk.left() < 20 * DAY {
+    if desk.fleets.iter().any(|f| f.last_page().descend)
+        || desk.left() < 20 * DAY
+        || desk.fleets.iter().filter(|f| f.strength > 0).count() < 2
+    {
         return;
     }
     let taken: Vec<Fleet> = out
@@ -501,7 +504,10 @@ fn raid(desk: &Desk, out: &mut Vec<Order>) {
                     Some(atlas().squadron(t.fleet).owner) == owner
                         && matches!(t.reach, Reach::There | Reach::Coming)
                 });
-            if !guarded && at < desk.now + 25 * DAY && best.is_none_or(|b| at < b.0) {
+            if !guarded
+                && at < desk.now + knob("reach", 25) as u32 * DAY
+                && best.is_none_or(|b| at < b.0)
+            {
                 best = Some((at, f.fleet, p));
             }
         }

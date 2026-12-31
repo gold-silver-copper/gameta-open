@@ -2,6 +2,7 @@
 //! settlement nears, and the instruments on the desk.
 
 use compose::door::{BAROQUE, Band, DUNGEON_SYNTH, Music, Param, chair};
+use std::f32::consts::TAU;
 use synth::play::{Clip, Hear, Out};
 
 /// A thing that happened, to be heard once.
@@ -39,7 +40,7 @@ fn noise(i: &mut u32) -> f32 {
 }
 
 fn click(t: f32) -> f32 {
-    ((t * 2600.0 * 6.283).sin() * 0.6 + (t * 910.0 * 6.283).sin() * 0.4) * (-t * 190.0).exp()
+    ((t * 2600.0 * TAU).sin() * 0.6 + (t * 910.0 * TAU).sin() * 0.4) * (-t * 190.0).exp()
 }
 
 fn morse() -> Clip {
@@ -64,7 +65,7 @@ fn bell(high: f32, long: f32) -> Clip {
     Clip::render(long, move |t| {
         [(1.0, 1.0), (2.76, 0.5), (5.4, 0.25), (8.9, 0.12)]
             .iter()
-            .map(|(k, a)| a * (t * high * k * 6.283).sin() * (-t * (2.5 + k)).exp())
+            .map(|(k, a)| a * (t * high * k * TAU).sin() * (-t * (2.5 + k)).exp())
             .sum::<f32>()
             * 0.3
     })
@@ -100,9 +101,7 @@ impl Sound {
             (Cue::Guns, guns, 0.9),
             (
                 Cue::Dull,
-                Clip::render(0.12, |t| {
-                    (t * 120.0 * 6.283).sin() * (-t * 40.0).exp() * 0.5
-                }),
+                Clip::render(0.12, |t| (t * 120.0 * TAU).sin() * (-t * 40.0).exp() * 0.5),
                 0.6,
             ),
             (Cue::Year, bell(392.0, 3.0), 0.8),

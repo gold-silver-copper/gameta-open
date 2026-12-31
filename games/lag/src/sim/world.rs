@@ -10,7 +10,8 @@ use super::desk::{
 use super::orders::{Channel, Mark, Order, Page, Story};
 use super::rules::{
     self, DAY, Fault, Field, IN_TIME, MAX_STRENGTH, Outcome, Resolve, Rules, SEASON, SEASONS,
-    START_STANDING, Temper, coal_ticks, mail_ticks, price, stake, steam_ticks, wire_ticks, year,
+    START_STANDING, Temper, coal_ticks, knob, mail_ticks, price, stake, steam_ticks, wire_ticks,
+    year,
 };
 use seed::Rng;
 use serde::{Deserialize, Serialize};
@@ -562,7 +563,10 @@ impl World {
                 let mine = atlas().squadron(fleet).owner == me;
                 let ordered = self.ordered_ships.iter().filter(|f| **f == fleet).count() as i32;
                 let full = self.ship(fleet).map_or(MAX_STRENGTH, |s| s.full);
-                if !mine || full + ordered >= MAX_STRENGTH || !self.pay(me, price::SHIP) {
+                if !mine
+                    || full + ordered >= MAX_STRENGTH
+                    || !self.pay(me, knob("ship", price::SHIP))
+                {
                     return false;
                 }
                 self.ordered_ships.push(fleet);
@@ -1169,7 +1173,13 @@ impl World {
             s.route.clear();
             return;
         };
-        let percent = 88 + rng.below(35) as u32;
+        let percent = 88
+            + rng.below(35) as u32
+            + if s.strength > 6 {
+                knob("heavy", 0) as u32
+            } else {
+                0
+            };
         s.sea = Some(Leg {
             to: next,
             left: now,
@@ -1465,8 +1475,12 @@ impl World {
             if let Some(o) = self.owners.get_mut(usize::from(at.0)) {
                 *o = Some(me);
             }
-            d[me] = if peace { 3 } else { 5 };
-            d[victim] = -6;
+            d[me] = if peace {
+                knob("raidp", 3)
+            } else {
+                knob("raidw", 5)
+            };
+            d[victim] = -knob("lossp", 6);
             self.reveal.taken += 1;
             self.redraw();
             News::Taken {
@@ -1485,9 +1499,9 @@ impl World {
         };
         self.score(d);
         self.tell_all(at, news, d);
-        self.strain(me, victim, 60);
+        self.strain(me, victim, knob("anger", 60));
         for p in me.rivals().filter(|p| *p != victim) {
-            self.strain(me, p, 12);
+            self.strain(me, p, knob("others", 12));
         }
     }
 
@@ -1830,12 +1844,13 @@ impl World {
             d.cases.clear();
             d.alerted.clear();
             d.wires.clone_from(&self.wires);
-            d.money += price::YEAR;
+            let vote = price::vote(p);
+            d.money += vote;
             d.news.push(Dispatch {
                 sent: now,
                 received: now,
                 from: a.capital(p),
-                news: News::Grant(price::YEAR),
+                news: News::Grant(vote),
                 ours: 0,
             });
             d.catch_up(&self.owners, &self.rights);

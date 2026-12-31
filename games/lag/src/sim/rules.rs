@@ -66,7 +66,9 @@ pub fn year(season: u32) -> u16 {
 
 /// What a quarrel moves this year for a power whose interest is 2.
 pub fn stake(season: u32) -> i32 {
-    5 + season as i32
+    knob("stake", 5)
+        + season as i32 * knob("slope", 10) / 10
+        + (season * season) as i32 * knob("curve", 0) / 100
 }
 
 pub fn value(stake: i32, interest: i32) -> i32 {
@@ -83,7 +85,15 @@ pub mod price {
     pub const TRACE: i32 = 1;
     pub const CUT: i32 = 3;
     pub const ALERT: i32 = 1;
-    pub const YEAR: i32 = 11;
+    /// What a year's vote brings. Britain has the wires already.
+    pub fn vote(p: super::Power) -> i32 {
+        match p {
+            super::Power::Britain => super::knob("vb", 11),
+            super::Power::France => super::knob("vf", 11),
+            super::Power::Germany => super::knob("vg", 11),
+            super::Power::Russia => super::knob("vr", 11),
+        }
+    }
     /// A cable of our own along a sea route.
     pub fn cable(nm: u32) -> i32 {
         2 + nm.div_ceil(700) as i32
@@ -287,4 +297,22 @@ pub fn expected(
             (p * front_wins + (1000 - p) * rest_wins) / 1000
         }
     }
+}
+
+/// TUNING
+pub fn knob(name: &str, or: i32) -> i32 {
+    use std::collections::BTreeMap;
+    use std::sync::OnceLock;
+    static K: OnceLock<BTreeMap<String, i32>> = OnceLock::new();
+    let k = K.get_or_init(|| {
+        std::env::var("LAG_TUNE")
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|p| {
+                let (a, b) = p.split_once('=')?;
+                Some((a.to_owned(), b.parse().ok()?))
+            })
+            .collect()
+    });
+    k.get(name).copied().unwrap_or(or)
 }
